@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -50,6 +51,16 @@ class MainActivity : AppCompatActivity() {
             loadWithOverviewMode = true
         }
         web.addJavascriptInterface(bridge, "BF")
+        var startupBootstrapStarted = false
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                if (!startupBootstrapStarted && url.startsWith("file:///android_asset/ui/")) {
+                    startupBootstrapStarted = true
+                    bridge.ensureRuntimeOnStartup()
+                }
+            }
+        }
         web.loadUrl("file:///android_asset/ui/index.html")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
