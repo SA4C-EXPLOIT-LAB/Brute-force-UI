@@ -17,6 +17,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Locate Gradle project
+        run: |
+          set -euo pipefail
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            DIR="$PWD"
+          else
+            FILE=$(find . -maxdepth 5 \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit)
+            [ -n "$FILE" ] || { echo "::error::settings.gradle(.kts) কোথাও নেই"; exit 1; }
+            DIR=$(cd "$(dirname "$FILE")" && pwd)
+          fi
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "প্রজেক্ট: $DIR"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,20 +54,22 @@ jobs:
           set -euo pipefail
           test -d "${ANDROID_HOME}/platforms/android-34" || { echo "::error::android-34 পাওয়া যায়নি"; exit 1; }
           test -d "${ANDROID_HOME}/build-tools/34.0.0" || { echo "::error::build-tools 34.0.0 পাওয়া যায়নি"; exit 1; }
-          echo "SDK প্রস্তুত"
 
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
 
       - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Collect APK
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/BruteForge-${GITHUB_RUN_NUMBER}.apk"
+          APK=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -name '*.apk' -print -quit)
+          [ -n "$APK" ] || { echo "::error::APK তৈরি হয়নি"; exit 1; }
+          cp "$APK" "dist/BruteForge-${GITHUB_RUN_NUMBER}.apk"
           ls -la dist
 
       - uses: actions/upload-artifact@v4
