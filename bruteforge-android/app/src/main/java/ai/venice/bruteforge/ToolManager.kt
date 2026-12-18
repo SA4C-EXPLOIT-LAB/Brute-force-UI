@@ -138,11 +138,24 @@ class ToolManager(
             while (entry != null) {
                 if (!entry.isDirectory) {
                     val out = File(dest, File(entry.name).name)
-                    out.outputStream().use { tar.copyTo(it) }
+                    out.outputStream().use { output -> copyCurrentEntry(tar, output) }
                     out.setExecutable(true)
                 }
                 entry = tar.nextEntry
             }
+        }
+    }
+
+    /**
+     * Archive input streams expose one entry at a time. copyTo() is unsafe here
+     * because it may consume subsequent entries as well; stop at this entry's EOF.
+     */
+    private fun copyCurrentEntry(input: java.io.InputStream, output: java.io.OutputStream) {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count > 0) output.write(buffer, 0, count)
         }
     }
 
@@ -152,7 +165,7 @@ class ToolManager(
             while (entry != null) {
                 if (!entry.isDirectory) {
                     val out = File(dest, File(entry.name).name)
-                    out.outputStream().use { zip.copyTo(it) }
+                    out.outputStream().use { output -> copyCurrentEntry(zip, output) }
                     out.setExecutable(true)
                 }
                 entry = zip.nextEntry
