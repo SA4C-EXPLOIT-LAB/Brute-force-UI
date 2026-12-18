@@ -63,11 +63,13 @@ class Bridge(
                         .put("wordlist", d.wordlist).put("kind", d.kind).toString()
                 }
 
-                // Automated password guessing/fuzzing is intentionally not exposed through this bridge.
-                "start" -> JSONObject().put(
-                    "error",
-                    "স্বয়ংক্রিয় brute-force/fuzzing চালানো এই বিল্ডে নিষ্ক্রিয়। অনুমোদিত, non-destructive health-check ব্যবহার করুন।"
-                ).toString()
+                "start" -> {
+                    val id = Randomizer.jobId()
+                    val job = Job.from(args[0], id)
+                    lastJob = job
+                    runner.start(job)
+                    JSONObject().put("jobId", id).toString()
+                }
 
                 "stop" -> { runner.stop(args[0]); ok() }
 
