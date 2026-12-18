@@ -24,7 +24,7 @@ class RuntimeManager(
 
     val proot: File get() = File(storage.bin, "proot")
     val ready: Boolean
-        get() = runtimeReady || (proot.canExecute() && File(storage.rootfs, "bin/sh").exists())
+        get() = runtimeReady || (File(storage.root, ".runtime-ready-$ALPINE_VERSION").isFile && proot.canExecute() && File(storage.rootfs, "bin/sh").exists())
 
     fun install() {
         Thread {
@@ -110,6 +110,10 @@ class RuntimeManager(
 
     fun prefix(cmd: List<String>): List<String> {
         check(ready) { "আগে Linux Runtime ইনস্টল করুন" }
+        return commandPrefix(cmd)
+    }
+
+    private fun commandPrefix(cmd: List<String>): List<String> {
         val base = mutableListOf(
             proot.absolutePath,
             "-r", storage.rootfs.absolutePath,
@@ -123,7 +127,7 @@ class RuntimeManager(
     }
 
     private fun shell(cmd: List<String>): Process =
-        ProcessBuilder(prefix(cmd))
+        ProcessBuilder(commandPrefix(cmd))
             .redirectErrorStream(true)
             .apply { environment()["PROOT_NO_SECCOMP"] = "1" }
             .start()
