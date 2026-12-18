@@ -28,7 +28,7 @@ class RuntimeManager(
 
     private val prootDir: File get() = File(storage.bin, "proot-runtime")
     val proot: File get() = File(prootDir, "proot")
-    private val prootLoader: File get() = File(prootDir, "loader")
+    val prootLoader: File get() = File(prootDir, "loader")
     val ready: Boolean
         get() {
             if (runtimeReady) return true
