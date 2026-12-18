@@ -28,7 +28,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        uri?.let { storage.exportTo(it, storage.pendingExport) }
+        val pending = storage.pendingExport
+        storage.pendingExport = null
+        if (uri == null) return@registerForActivityResult
+        try {
+            storage.exportTo(uri, pending)
+            bridge.emit("toast", mapOf("msg" to "ফাইল সফলভাবে সেভ হয়েছে"))
+        } catch (e: Exception) {
+            bridge.emit("toast", mapOf("msg" to (e.message ?: "ফাইল সেভ করা যায়নি"), "bad" to true))
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
