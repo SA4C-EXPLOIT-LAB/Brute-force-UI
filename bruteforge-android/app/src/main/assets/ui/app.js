@@ -421,7 +421,7 @@ $("b-demo").addEventListener("click", () => {
   if (S.running) return toast("চলমান কাজ শেষ হলে ডেমো চালান", true);
   S.results = [];
   $("rows").innerHTML = "";
-  $("log").textContent = "OFFLINE DEMO — কোনো নেটওয়ার্ক রিকোয়েস্ট করা হয়নি।\\n";
+  $("log").textContent = "OFFLINE DEMO — কোনো নেটওয়ার্ক রিকোয়েস্ট করা হয়নি।\n";
   const samples = [
     {status:200,url:"https://demo.example.invalid/robots.txt",size:184,extra:"Synthetic fixture"},
     {status:403,url:"https://demo.example.invalid/admin/",size:92,extra:"Synthetic fixture"},
