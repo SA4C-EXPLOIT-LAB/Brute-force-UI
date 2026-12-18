@@ -117,7 +117,10 @@ class Bridge(
                 "prefs" -> JSONObject(prefs.snapshot()).toString()
                 "setPref" -> {
                     when (args[0]) {
-                        "keepAwake" -> { prefs.keepAwake = args[1].toBoolean(); activity.applyKeepAwake(prefs.keepAwake) }
+                        "keepAwake" -> {
+                            prefs.keepAwake = args[1].toBoolean()
+                            activity.runOnUiThread { activity.applyKeepAwake(prefs.keepAwake) }
+                        }
                         "autoStart" -> prefs.autoStart = args[1].toBoolean()
                         "notify" -> prefs.notify = args[1].toBoolean()
                         "maxResults" -> prefs.maxResults = args[1].toIntOrNull()?.coerceIn(1, 10000) ?: 2000
