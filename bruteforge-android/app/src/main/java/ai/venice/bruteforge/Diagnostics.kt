@@ -18,7 +18,10 @@ class Diagnostics(ctx: Context) {
                 val row = JSONObject()
                     .put("time", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date()))
                     .put("event", event.take(80))
-                details.forEach { (key, value) -> row.put(key.take(80), value) }
+                details.forEach { (key, value) ->
+                    val safeValue = if (value is String) value.take(MAX_VALUE_CHARS) else value
+                    row.put(key.take(80), safeValue)
+                }
                 file.appendText(row.toString() + "\n")
                 if (file.length() > MAX_BYTES) {
                     val tail = file.readLines().takeLast(MAX_LINES)
@@ -42,5 +45,6 @@ class Diagnostics(ctx: Context) {
     private companion object {
         const val MAX_BYTES = 512 * 1024L
         const val MAX_LINES = 200
+        const val MAX_VALUE_CHARS = 500
     }
 }
