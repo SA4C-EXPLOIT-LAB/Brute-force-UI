@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>BruteForge</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand"><span class="dot"></span>BruteForge</div>
+  <span id="chip-state" class="chip off">প্রস্তুত</span>
+</header>
+
+<nav class="tabs">
+  <button class="tab on" data-t="scan">স্ক্যান</button>
+  <button class="tab" data-t="tools">টুল</button>
+  <button class="tab" data-t="wl">ডিকশনারি</button>
+  <button class="tab" data-t="evade">ইভেশন</button>
+  <button class="tab" data-t="run">রান</button>
+  <button class="tab" data-t="report">রিপোর্ট</button>
+  <button class="tab" data-t="set">সেটিংস</button>
+</nav>
+
+<main>
+
+<section class="pane on" id="p-scan">
+  <h1>টার্গেট</h1>
+  <p class="hint">লিংক বসান — প্রোটোকল, পোর্ট, টুল আর ডিকশনারি নিজেই ধরে নেবে, তারপর চালু হয়ে যাবে।</p>
+
+  <label>টার্গেট</label>
+  <input id="t-target" placeholder="https://example.com" autocomplete="off" spellcheck="false" />
+  <p class="ex">উদাহরণ: https://example.com · example.com · 10.0.0.5:22 · ftp://files.example.com</p>
+
+  <div class="row">
+    <button id="b-detect" class="ghost">অটো-ডিটেক্ট</button>
+    <button id="b-go" class="primary">শুরু করুন</button>
+  </div>
+
+  <div id="detect-box" class="box hide"></div>
+
+  <label>প্রোটোকল</label>
+  <select id="t-proto">
+    <option value="auto">অটো</option>
+    <option value="https">HTTPS</option>
+    <option value="http">HTTP</option>
+    <option value="ssh">SSH</option>
+    <option value="ftp">FTP</option>
+    <option value="smtp">SMTP</option>
+    <option value="mysql">MySQL</option>
+    <option value="rdp">RDP</option>
+    <option value="smb">SMB</option>
+    <option value="telnet">Telnet</option>
+    <option value="http-post-form">HTTP POST ফর্ম</option>
+  </select>
+  <p class="ex">উদাহরণ: অটো রাখলে ডিটেক্টর নিজে ঠিক করবে। SSH/FTP হলে hydra/medusa বেছে নিন।</p>
+
+  <label>পোর্ট</label>
+  <input id="t-port" type="number" inputmode="numeric" placeholder="অটো" />
+  <p class="ex">উদাহরণ: 443 · 8080 · 22</p>
+
+  <label>পাথ / ফাজ পয়েন্ট</label>
+  <input id="t-path" placeholder="/FUZZ" />
+  <p class="ex">উদাহরণ: /FUZZ · /api/FUZZ · /admin/FUZZ.php</p>
+
+  <label>লগিন ইউজার (নেট টুল)</label>
+  <input id="t-login" placeholder="admin" />
+  <p class="ex">উদাহরণ: admin · root · ubuntu</p>
+
+  <label>একাধিক টুল</label>
+  <div id="tool-pick" class="chips"></div>
+  <p class="ex">একাধিক বেছে নিলে একটা একটা করে ক্রমান্বয়ে চলবে, সব রেজাল্ট এক রিপোর্টে যাবে।</p>
+</section>
+
+<section class="pane" id="p-tools">
+  <h1>টুল ম্যানেজার</h1>
+  <p class="hint">অফিসিয়াল সোর্স থেকে সরাসরি ডাউনলোড হয়। ইনস্টল ছাড়া টুল চলবে না।</p>
+  <div id="tool-list"></div>
+  <div class="box" id="runtime-box">
+    <b>এক্সটেন্ডেড রানটাইম</b>
+    <p class="ex">hydra, medusa, dirsearch, wfuzz চলাতে proot + Alpine লাগে (একবারই, ~৪০ MB)।</p>
+    <button id="b-runtime" class="ghost">রানটাইম ইনস্টল</button>
+    <pre id="runtime-log" class="log hide"></pre>
+  </div>
+</section>
+
+<section class="pane" id="p-wl">
+  <h1>ডিকশনারি</h1>
+
+  <label>স্টোরেজ থেকে বেছে নিন</label>
+  <button id="b-pick-wl" class="ghost">ফাইল ব্রাউজ করুন</button>
+  <p class="ex">উদাহরণ: Download/seclists.txt · Documents/dirs.txt</p>
+  <div id="wl-picked" class="box hide"></div>
+
+  <label>অথবা নিজে লিখুন (এক লাইন একটি এন্ট্রি)</label>
+  <textarea id="wl-body" rows="6" placeholder="admin&#10;login&#10;backup"></textarea>
+  <p class="ex">উদাহরণ: admin · backup · .git/config</p>
+  <div class="row">
+    <input id="wl-name" placeholder="my-list.txt" />
+    <button id="b-save-wl" class="ghost">সেভ</button>
+  </div>
+  <p class="ex">উদাহরণ: my-dirs.txt · team-paths.txt</p>
+
+  <label>সেভ করা লিস্ট</label>
+  <div id="wl-list" class="list"></div>
+</section>
+
+<section class="pane" id="p-evade">
+  <h1>রেট-লিমিট ইভেশন</h1>
+  <p class="hint">ডিফল্টে চালু। 429/503 এলে আরও নিচের প্রিসেট নিন।</p>
+
+  <div id="preset-chips" class="chips"></div>
+
+  <label>ডিলে (ms)</label>
+  <input id="e-delay" type="number" inputmode="numeric" value="350" />
+  <p class="ex">উদাহরণ: 0 (দ্রুত) · 350 (স্টিলথ) · 900 (প্যারানয়েড)</p>
+
+  <label>জিটার (ms)</label>
+  <input id="e-jitter" type="number" inputmode="numeric" value="250" />
+  <p class="ex">উদাহরণ: 250 — প্রতি রিকোয়েস্টে এলোমেলো বিরতি</p>
+
+  <label>কনকারেন্সি</label>
+  <input id="e-conc" type="number" inputmode="numeric" value="8" />
+  <p class="ex">উদাহরণ: 3 · 8 · 25 · 60</p>
+
+  <label>রিট্রাই</label>
+  <input id="e-retries" type="number" inputmode="numeric" value="3" />
+  <p class="ex">উদাহরণ: 3 — ব্যর্থ অনুরোধ আবার চেষ্টা</p>
+
+  <label>সর্বোচ্চ RPS</label>
+  <input id="e-rps" type="number" inputmode="numeric" value="10" />
+  <p class="ex">উদাহরণ: 10 · 40 · 0 = সীমা নেই</p>
+
+  <label class="sw"><input type="checkbox" id="e-ua" checked /> User-Agent রোটেশন</label>
+  <p class="ex">প্রতি রানে ভিন্ন ব্রাউজার পরিচয়</p>
+
+  <label class="sw"><input type="checkbox" id="e-xff" checked /> X-Forwarded-For স্পুফ</label>
+  <p class="ex">এলোমেলো ক্লায়েন্ট IP হেডার</p>
+
+  <label class="sw"><input type="checkbox" id="e-proxy" checked /> প্রক্সি রোটেশন</label>
+  <p class="ex">প্রক্সি দিলে প্রতি রিকোয়েস্টে বদলাবে</p>
+
+  <label>প্রক্সি লিস্ট</label>
+  <textarea id="e-proxies" rows="3" placeholder="http://1.2.3.4:8080"></textarea>
+  <p class="ex">এক লাইনে একটি। খালি থাকলে ডাইরেক্ট।</p>
+
+  <label>টাইমআউট (s)</label>
+  <input id="e-timeout" type="number" inputmode="numeric" value="20" />
+  <p class="ex">উদাহরণ: 20</p>
+</section>
+
+<section class="pane" id="p-run">
+  <h1>রান</h1>
+  <div class="row">
+    <button id="b-stop" class="ghost">থামান</button>
+    <button id="b-clear" class="ghost">ক্লিয়ার</button>
+  </div>
+  <div class="stats">
+    <div><span>প্রগ্রেস</span><b id="s-prog">0%</b></div>
+    <div><span>হিট</span><b id="s-hit">0</b></div>
+    <div><span>রিকোয়েস্ট</span><b id="s-req">0</b></div>
+    <div><span>RPS</span><b id="s-rps">0</b></div>
+  </div>
+  <div class="bar"><i id="bar"></i></div>
+
+  <label>ফিল্টার</label>
+  <input id="r-filter" placeholder="status / url" />
+  <p class="ex">উদাহরণ: 200 · admin · api</p>
+
+  <div class="tablewrap">
+    <table><thead><tr><th>#</th><th>স্ট্যাটাস</th><th>টার্গেট</th><th>সাইজ</th><th>এক্সট্রা</th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+
+  <pre id="log" class="log"></pre>
+</section>
+
+<section class="pane" id="p-report">
+  <h1>রিপোর্ট</h1>
+  <p class="hint">এক ট্যাপে রিপোর্ট তৈরি হয়, তারপর যেকোনো অ্যাপে শেয়ার বা ফোল্ডারে সেভ।</p>
+
+  <label>ফরম্যাট</label>
+  <div class="chips" id="fmt-chips">
+    <button class="chip on" data-f="html">HTML</button>
+    <button class="chip" data-f="pdf">PDF</button>
+    <button class="chip" data-f="md">Markdown</button>
+    <button class="chip" data-f="json">JSON</button>
+    <button class="chip" data-f="csv">CSV</button>
+    <button class="chip" data-f="txt">TXT</button>
+  </div>
+
+  <label>নোট</label>
+  <input id="rep-note" placeholder="স্কোপ, তারিখ, মন্তব্য" />
+  <p class="ex">উদাহরণ: স্টেজিং স্কোপ, ১৮ ডিসেম্বর</p>
+
+  <div class="row">
+    <button id="b-report" class="primary">রিপোর্ট তৈরি</button>
+    <button id="b-save-as" class="ghost">ফোল্ডারে সেভ</button>
+  </div>
+  <div id="rep-out" class="box hide"></div>
+</section>
+
+<section class="pane" id="p-set">
+  <h1>সেটিংস</h1>
+
+  <label class="sw"><input type="checkbox" id="x-autostart" checked /> অটো-ডিটেক্টের পরেই শুরু</label>
+  <p class="ex">লিংক পেস্ট করলেই কাজ শুরু</p>
+
+  <label class="sw"><input type="checkbox" id="x-keepawake" checked /> স্ক্রিন জাগিয়ে রাখুন</label>
+  <p class="ex">দীর্ঘ স্ক্যানে সুবিধা</p>
+
+  <label class="sw"><input type="checkbox" id="x-notify" checked /> নোটিফিকেশন</label>
+  <p class="ex">শেষ হলে ও হিট পেলে জানাবে</p>
+
+  <label>সর্বোচ্চ রেজাল্ট</label>
+  <input id="x-max" type="number" inputmode="numeric" value="2000" />
+  <p class="ex">উদাহরণ: 2000</p>
+
+  <label>সর্বোচ্চ সময় (মিনিট)</label>
+  <input id="x-maxtime" type="number" inputmode="numeric" value="30" />
+  <p class="ex">উদাহরণ: 30</p>
+
+  <label>ডিফল্ট ডিকশনারি</label>
+  <select id="x-default-wl"></select>
+  <p class="ex">অটো-ডিটেক্ট এই লিস্ট দিয়ে শুরু করবে</p>
+</section>
+
+</main>
+
+<script src="schema.js"></script>
+<script src="app.js"></script>
+</body>
+    </html>
