@@ -1,7 +1,7 @@
 name: build-apk
 on:
   push:
-    branches: [main]
+    branches: [main, qa-completion-remaining-three]
     paths-ignore: ["README.md", "docs/**"]
   workflow_dispatch:
 
