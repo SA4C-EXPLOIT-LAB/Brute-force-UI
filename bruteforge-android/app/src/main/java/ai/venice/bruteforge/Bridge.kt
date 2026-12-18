@@ -21,6 +21,8 @@ class Bridge(
 
     init { storage.seedBundledLists() }
 
+    fun ensureRuntimeOnStartup() { runtime.install() }
+
     fun emit(type: String, payload: Map<String, Any?>) {
         val json = JSONObject(payload).toString()
         val safeType = JSONObject.quote(type)
