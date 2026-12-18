@@ -181,6 +181,19 @@ class RuntimeManager(
         }
     }
 
+    /**
+     * TarArchiveInputStream is entry-bounded. Stop at the current entry EOF;
+     * InputStream.copyTo() can otherwise drain later entries and corrupt rootfs.
+     */
+    private fun copyCurrentEntry(input: java.io.InputStream, output: java.io.OutputStream) {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count > 0) output.write(buffer, 0, count)
+        }
+    }
+
     private fun extract(archive: File, dest: File) {
         val root = dest.canonicalFile
         TarArchiveInputStream(GzipCompressorInputStream(archive.inputStream())).use { tar ->
@@ -207,7 +220,7 @@ class RuntimeManager(
                             Files.createLink(out.toPath(), target.toPath())
                         }
                         else -> {
-                            out.outputStream().use { tar.copyTo(it) }
+                            out.outputStream().use { output -> copyCurrentEntry(tar, output) }
                             val mode = entry.mode
                             if (mode and 0b001_001_001 != 0) out.setExecutable(true, false)
                             if (mode and 0b000_100_100 != 0) out.setReadable(true, false)
