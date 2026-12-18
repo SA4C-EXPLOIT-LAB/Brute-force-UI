@@ -16,7 +16,7 @@
       "desc": "dir/dns/vhost/fuzz মোড, হালকা ও নির্ভরযোগ্য।",
       "source": "https://github.com/OJ/gobuster/releases",
       "urls": {
-        "arm64-v8a": "https://github.com/OJ/gobuster/releases/download/v3.6.0/gobuster_Linux_arm64.tar.gz"
+        "arm64-v8a": "https://github.com/OJ/gobuster/releases/download/v3.8.2/gobuster_Linux_arm64.tar.gz"
       },
       "archive": "tar.gz", "binary": "gobuster"
     },
