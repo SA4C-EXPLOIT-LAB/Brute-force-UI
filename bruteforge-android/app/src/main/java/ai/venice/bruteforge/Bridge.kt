@@ -25,6 +25,9 @@ class Bridge(
     fun ensureRuntimeOnStartup() { runtime.install() }
 
     fun emit(type: String, payload: Map<String, Any?>) {
+        if (type == "toast" && payload["bad"] == true) {
+            diagnostics.record("app_error", mapOf("message" to (payload["msg"]?.toString()?.take(160) ?: "unknown")))
+        }
         val json = JSONObject(payload).toString()
         val safeType = JSONObject.quote(type)
         activity.runOnUiThread {
