@@ -21,7 +21,7 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) return@registerForActivityResult
         val copied = storage.importWordlist(uri)
         if (copied != null) {
-            bridge.emit("detect", mapOf("picked" to copied.name, "lines" to copied.lineCount()))
+            bridge.emit("detect", mapOf("picked" to copied.absolutePath, "name" to copied.name, "lines" to copied.lineCount()))
         } else {
             bridge.emit("toast", mapOf("msg" to "ফাইল পড়া যায়নি", "bad" to true))
         }
