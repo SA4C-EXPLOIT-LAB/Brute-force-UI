@@ -19,11 +19,11 @@ class MainActivity : AppCompatActivity() {
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        val copied = storage.importWordlist(uri)
-        if (copied != null) {
+        try {
+            val copied = storage.importWordlist(uri) ?: throw IllegalStateException("ফাইল ইমপোর্ট করা যায়নি")
             bridge.emit("detect", mapOf("picked" to copied.absolutePath, "name" to copied.name, "lines" to copied.lineCount()))
-        } else {
-            bridge.emit("toast", mapOf("msg" to "ফাইল পড়া যায়নি", "bad" to true))
+        } catch (e: Exception) {
+            bridge.emit("toast", mapOf("msg" to (e.message ?: "ফাইল পড়া যায়নি"), "bad" to true))
         }
     }
 
@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun openPicker() = pickFile.launch(arrayOf("*/*"))
+    fun openPicker() = pickFile.launch(arrayOf("text/plain", "text/*", "application/octet-stream"))
 
     fun openSaveDialog(suggested: String) {
         saveFile.launch(suggested)
