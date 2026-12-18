@@ -61,7 +61,8 @@ class Storage(private val ctx: Context) {
     }
 
     fun saveWordlist(name: String, body: String): File {
-        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "custom.txt" }
+        val candidate = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "custom.txt" }
+        val safe = if (candidate == "." || candidate == "..") "custom.txt" else candidate
         val dest = File(lists, safe)
         val temp = File(lists, ".$safe-${System.nanoTime()}.tmp")
         try {
