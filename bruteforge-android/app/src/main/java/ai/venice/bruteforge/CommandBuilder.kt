@@ -19,43 +19,46 @@ class CommandBuilder(
         val proxy = if (job.evasion.proxy && job.evasion.proxies.isNotEmpty())
             job.evasion.proxies.random() else null
 
+        val listPath = "/lists/${wordlist.name}"
+        val runPath = "/runs/${job.id}"
         val outFile = File(storage.runDir(job.id), "raw-$tool.txt")
+        val outPath = "$runPath/raw-$tool.txt"
 
         val cmd = when (tool) {
             "ffuf" -> mutableListOf(
-                "ffuf", "-u", url, "-w", wordlist.absolutePath,
+                "/tools/ffuf", "-u", url, "-w", listPath,
                 "-t", threads.toString(), "-timeout", job.evasion.timeout.toString(),
                 "-rate", job.evasion.rps.coerceAtLeast(1).toString(),
                 "-p", "${job.evasion.delay / 1000.0}-${(job.evasion.delay + job.evasion.jitter) / 1000.0}",
-                "-H", "User-Agent: $ua", "-of", "json", "-o", outFile.absolutePath,
+                "-H", "User-Agent: $ua", "-of", "json", "-o", outPath,
                 "-noninteractive", "-s"
             ).also { if (xff != null) it += listOf("-H", "X-Forwarded-For: $xff") }
              .also { if (proxy != null) it += listOf("-x", proxy) }
              .also { if (job.protocol == "https") it += "-k" }
 
             "gobuster" -> mutableListOf(
-                "gobuster", "dir", "-u", url, "-w", wordlist.absolutePath,
+                "/tools/gobuster", "dir", "-u", url, "-w", listPath,
                 "-t", threads.toString(), "--delay", "${job.evasion.delay}ms",
-                "-a", ua, "-k", "-q", "-o", outFile.absolutePath
+                "-a", ua, "-k", "-q", "-o", outPath
             ).also { if (proxy != null) it += listOf("--proxy", proxy) }
 
             "feroxbuster" -> mutableListOf(
-                "feroxbuster", "-u", url, "-w", wordlist.absolutePath,
+                "/tools/feroxbuster", "-u", url, "-w", listPath,
                 "-t", threads.toString(), "--rate-limit", job.evasion.rps.coerceAtLeast(1).toString(),
                 "-A", ua, "-k", "-q", "--json"
             ).also { if (proxy != null) it += listOf("--proxy", proxy) }
 
             "dirsearch" -> mutableListOf(
-                "dirsearch", "-u", url, "-w", wordlist.absolutePath,
+                "dirsearch", "-u", url, "-w", listPath,
                 "-t", threads.toString(), "--delay", (job.evasion.delay / 1000.0).toString(),
                 "--timeout", job.evasion.timeout.toString(), "-q",
-                "--json-report", outFile.absolutePath
+                "--json-report", outPath
             ).also { if (proxy != null) it += listOf("--proxy", proxy) }
 
             "wfuzz" -> mutableListOf(
-                "wfuzz", "-w", "${wordlist.absolutePath}:FUZZ", "-u", url,
+                "wfuzz", "-w", "$listPath:FUZZ", "-u", url,
                 "-t", threads.toString(), "-H", "User-Agent: $ua",
-                "--hc", "404", "-f", "${outFile.absolutePath},csv"
+                "--hc", "404", "-f", "$outPath,csv"
             ).also { if (xff != null) it += listOf("-H", "X-Forwarded-For: $xff") }
              .also { if (proxy != null) it += listOf("-p", proxy) }
 
@@ -65,7 +68,7 @@ class CommandBuilder(
                 "-w", job.evasion.timeout.toString(),
                 "-l", job.login.ifBlank { "admin" },
                 "-P", "/lists/" + wordlist.name,
-                "-o", outFile.absolutePath,
+                "-o", outPath,
                 moduleFor(job.protocol),
                 hostPort + if (job.path.isNotBlank()) "/" + job.path.trimStart('/') else ""
             )
@@ -75,16 +78,13 @@ class CommandBuilder(
                 "-u", job.login.ifBlank { "admin" },
                 "-P", "/lists/" + wordlist.name,
                 "-t", threads.coerceAtMost(8).toString(),
-                "-O", outFile.absolutePath
+                "-O", outPath
             ).also { if (job.port > 0) it += listOf("-n", job.port.toString()) }
 
             else -> throw IllegalArgumentException("অসমর্থিত টুল: $tool")
         }
 
-        if (tool in setOf("hydra", "medusa", "dirsearch", "wfuzz")) {
-            return runtime.prefix(cmd)
-        }
-        return cmd
+        return runtime.prefix(cmd)
     }
 
     private fun moduleFor(protocol: String): String = when (protocol) {
@@ -104,6 +104,6 @@ object Randomizer {
     )
     fun ua(): String = agents.random()
     fun ip(): String = listOf(10, 172, 192, 203, 198, 45, 77, 88, 104).random()
-        .let { "$it.${(1..254).random()}.${(1..254).random()}.${(1..254).random()}" }
+        .let { "$it.${(1..254).random()}.${(1..254).random()}" }
     fun jobId(): String = "job-" + UUID.randomUUID().toString().take(8)
 }

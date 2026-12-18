@@ -26,15 +26,11 @@ class ToolManager(
         val entry = catalog.firstOrNull { it.getString("id") == id } ?: return false
         val binary = entry.getString("binary")
         val runtimeMode = entry.optString("mode") == "runtime"
-        val executable = if (runtimeMode) {
-            File(storage.rootfs, "usr/bin/$binary")
-        } else {
-            File(storage.bin, binary)
-        }
-        if (!executable.isFile || (!runtimeMode && !executable.canExecute())) return false
+        val executable = if (runtimeMode) File(storage.rootfs, "usr/bin/$binary") else File(storage.bin, binary)
+        if (!executable.isFile || !executable.canExecute()) return false
 
-        // A file's presence is not proof that it can actually run. Probe the real
-        // executable (inside PRoot for Alpine packages) before showing "installed".
+        val runtime = RuntimeManager(storage, emit)
+        if (!runtime.ready) return false
         val probeArg = when (id) {
             "hydra", "medusa" -> "-h"
             "dirsearch" -> "--version"
@@ -42,17 +38,17 @@ class ToolManager(
         }
         val probeLog = File(ctx.cacheDir, "probe-$id.log")
         return try {
-            val command = if (runtimeMode) {
-                RuntimeManager(storage, emit).prefix(listOf(binary, probeArg))
-            } else {
-                listOf(executable.absolutePath, probeArg)
-            }
+            val commandPath = if (runtimeMode) binary else "/tools/$binary"
+            val command = runtime.prefix(listOf(commandPath, probeArg))
             val process = ProcessBuilder(command)
                 .redirectErrorStream(true)
                 .redirectOutput(probeLog)
-                .apply { if (runtimeMode) { environment()["PROOT_NO_SECCOMP"] = "1"; environment()["PROOT_LOADER"] = RuntimeManager(storage, emit).prootLoader.absolutePath } }
+                .apply {
+                    environment()["PROOT_NO_SECCOMP"] = "1"
+                    environment()["PROOT_LOADER"] = runtime.prootLoader.absolutePath
+                }
                 .start()
-            val finished = process.waitFor(6, java.util.concurrent.TimeUnit.SECONDS)
+            val finished = process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)
             if (!finished) {
                 process.destroyForcibly()
                 false
@@ -75,10 +71,11 @@ class ToolManager(
             ?: throw IllegalArgumentException("অজানা টুল: $id")
         Thread {
             try {
+                val runtime = RuntimeManager(storage, emit)
                 emit("toolDownload", mapOf("id" to id, "status" to "starting", "message" to "ইনস্টল শুরু হয়েছে"))
                 if (entry.optString("mode") == "runtime") {
                     emit("toolDownload", mapOf("id" to id, "status" to "installing", "message" to "রানটাইম প্যাকেজ ইনস্টল হচ্ছে"))
-                    RuntimeManager(storage, emit).ensurePackage(entry.getString("runtimePkg"))
+                    runtime.ensurePackage(entry.getString("runtimePkg"))
                     check(installed(id)) {
                         "${entry.getString("name")} প্যাকেজ ইনস্টল হয়েছে, কিন্তু executable চালিয়ে যাচাই করা যায়নি"
                     }
@@ -87,6 +84,10 @@ class ToolManager(
                     emit("tools", mapOf("reload" to true))
                     return@Thread
                 }
+
+                // GitHub Linux release assets are Linux ELF files, not Android/Bionic executables.
+                // Run them inside the app's Alpine userspace through PRoot instead of ProcessBuilder directly.
+                runtime.ensureReady()
                 val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull { entry.getJSONObject("urls").has(it) }
                     ?: throw IllegalStateException("এই CPU-র জন্য বিল্ড নেই")
                 val url = entry.getJSONObject("urls").getString(abi)
@@ -105,9 +106,10 @@ class ToolManager(
                         ?: throw IllegalStateException("বাইনারি পাওয়া যায়নি")
                     if (found.parentFile != storage.bin) found.copyTo(binary, overwrite = true)
                 }
-                binary.setExecutable(true)
-                emit("toolDownload", mapOf("id" to id, "status" to "verifying", "message" to "Executable পরীক্ষা হচ্ছে"))
-                check(installed(id)) { "${entry.getString("name")} ডাউনলোড হয়েছে, কিন্তু executable চালু করে যাচাই করা যায়নি" }
+                check(binary.isFile) { "ডাউনলোড করা executable ফাইল পাওয়া যায়নি" }
+                check(binary.setExecutable(true) || binary.canExecute()) { "ফাইলের executable permission সেট করা যায়নি" }
+                emit("toolDownload", mapOf("id" to id, "status" to "verifying", "message" to "Linux Runtime-এ executable পরীক্ষা হচ্ছে"))
+                check(installed(id)) { "${entry.getString("name")} ডাউনলোড হয়েছে, কিন্তু Linux Runtime-এ চালিয়ে যাচাই করা যায়নি" }
                 archive.delete()
                 emit("toolDownload", mapOf("id" to id, "status" to "success", "message" to "ডাউনলোড, ইনস্টল ও executable যাচাই সফল"))
                 emit("toast", mapOf("msg" to "${entry.getString("name")} ইনস্টলড ও যাচাইকৃত"))
@@ -155,10 +157,6 @@ class ToolManager(
         }
     }
 
-    /**
-     * Archive input streams expose one entry at a time. copyTo() is unsafe here
-     * because it may consume subsequent entries as well; stop at this entry's EOF.
-     */
     private fun copyCurrentEntry(input: java.io.InputStream, output: java.io.OutputStream) {
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         while (true) {

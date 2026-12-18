@@ -19,7 +19,6 @@ class RuntimeManager(
         const val PROOT_SHA256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
         const val ALPINE_VERSION = "3.25.1"
         const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz"
-        // Shared across manager instances to prevent concurrent package/rootfs operations.
         private val INSTALL_LOCK = Any()
     }
 
@@ -38,10 +37,15 @@ class RuntimeManager(
             return markerValid && proot.canExecute() && prootLoader.canRead() && File(storage.rootfs, "bin/sh").isFile
         }
 
+    /** Ensure the Linux userspace is ready before probing or launching downloaded Linux ELF tools. */
+    fun ensureReady() {
+        synchronized(INSTALL_LOCK) { ensureRuntimeReadyLocked() }
+    }
+
     fun install() {
         Thread {
             try {
-                ensureRuntimeReady()
+                ensureReady()
                 emit("runtime", mapOf("line" to "রানটাইম প্রস্তুত"))
                 emit("toast", mapOf("msg" to "রানটাইম ইনস্টলড"))
                 emit("tools", mapOf("reload" to true))
@@ -53,11 +57,6 @@ class RuntimeManager(
         }.start()
     }
 
-    /**
-     * Serializes bootstrap and package-manager operations. Previously install() ran apk update
-     * asynchronously while ensurePackage() could start apk add as soon as /bin/sh appeared.
-     * That raced Alpine's package database lock and produced intermittent install failures.
-     */
     fun ensurePackage(pkg: String) {
         require(pkg.matches(Regex("[A-Za-z0-9+_.-]+"))) { "অবৈধ প্যাকেজ নাম" }
         synchronized(INSTALL_LOCK) {
@@ -66,10 +65,6 @@ class RuntimeManager(
             runChecked(listOf("apk", "add", "--no-cache", pkg), "প্যাকেজ ইনস্টল ব্যর্থ")
             emit("runtime", mapOf("line" to "$pkg ইনস্টল সম্পন্ন"))
         }
-    }
-
-    private fun ensureRuntimeReady() {
-        synchronized(INSTALL_LOCK) { ensureRuntimeReadyLocked() }
     }
 
     private fun ensureRuntimeReadyLocked() {
@@ -142,7 +137,6 @@ class RuntimeManager(
         configureRepositories()
         emit("runtime", mapOf("line" to "Alpine $ALPINE_VERSION package index আপডেট হচ্ছে…"))
         runChecked(listOf("apk", "update"), "apk update ব্যর্থ")
-        // Alpine requires --available when migrating between stable branches.
         runChecked(listOf("apk", "upgrade", "--available", "--no-cache"), "Alpine package migration ব্যর্থ")
         val markerTemp = File(storage.root, marker.name + ".tmp")
         markerTemp.writeText(ALPINE_VERSION)
@@ -173,7 +167,9 @@ class RuntimeManager(
             "-0", "-w", "/root",
             "-b", "/dev", "-b", "/proc", "-b", "/sys",
             "-b", "/system/etc/resolv.conf:/etc/resolv.conf",
-            "-b", storage.lists.absolutePath + ":/lists"
+            "-b", storage.lists.absolutePath + ":/lists",
+            "-b", storage.runs.absolutePath + ":/runs",
+            "-b", storage.bin.absolutePath + ":/tools"
         )
         base.addAll(cmd)
         return base
@@ -182,8 +178,10 @@ class RuntimeManager(
     private fun shell(cmd: List<String>): Process =
         ProcessBuilder(commandPrefix(cmd))
             .redirectErrorStream(true)
-            .apply { environment()["PROOT_NO_SECCOMP"] = "1"
-                environment()["PROOT_LOADER"] = prootLoader.absolutePath }
+            .apply {
+                environment()["PROOT_NO_SECCOMP"] = "1"
+                environment()["PROOT_LOADER"] = prootLoader.absolutePath
+            }
             .start()
 
     private fun runChecked(cmd: List<String>, error: String) {
@@ -248,10 +246,6 @@ class RuntimeManager(
         }
     }
 
-    /**
-     * TarArchiveInputStream is entry-bounded. Stop at the current entry EOF;
-     * InputStream.copyTo() can otherwise drain later entries and corrupt rootfs.
-     */
     private fun copyCurrentEntry(input: java.io.InputStream, output: java.io.OutputStream) {
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         while (true) {
