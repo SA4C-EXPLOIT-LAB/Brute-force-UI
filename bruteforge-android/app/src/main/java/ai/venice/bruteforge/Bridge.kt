@@ -2,6 +2,7 @@ package ai.venice.bruteforge
 
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -35,12 +36,12 @@ class Bridge(
         return try {
             when (method) {
                 "tools" -> JSONObject()
-                    .put("tools", tools.catalog.map {
+                    .put("tools", JSONArray(tools.catalog.map {
                         JSONObject().put("id", it.getString("id"))
                             .put("name", it.getString("name"))
                             .put("desc", it.optString("desc"))
                             .put("mode", it.optString("mode"))
-                    })
+                    }))
                     .put("installed", JSONObject(tools.catalog.associate {
                         it.getString("id") to tools.installed(it.getString("id"))
                     })).toString()
@@ -50,16 +51,16 @@ class Bridge(
                 "pickWordlist" -> { activity.openPicker(); ok() }
 
                 "wordlists" -> JSONObject().put("wordlists",
-                    storage.lists.listFiles()?.filter { it.isFile }?.map {
+                    JSONArray(storage.lists.listFiles()?.filter { it.isFile }?.map {
                         JSONObject().put("name", it.name).put("path", it.absolutePath)
-                    } ?: emptyList<JSONObject>()).toString()
+                    } ?: emptyList<JSONObject>())).toString()
 
                 "saveWordlist" -> { storage.saveWordlist(args[0], args[1]); ok() }
 
                 "detect" -> {
                     val d = Detector.detect(args[0], prefs.defaultWordlist)
                     JSONObject().put("protocol", d.protocol).put("host", d.host)
-                        .put("port", d.port).put("path", d.path).put("tools", d.tools)
+                        .put("port", d.port).put("path", d.path).put("tools", JSONArray(d.tools))
                         .put("wordlist", d.wordlist).put("kind", d.kind).toString()
                 }
 
