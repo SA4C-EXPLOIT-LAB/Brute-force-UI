@@ -68,13 +68,24 @@ class ToolManager(
     }
 
     private fun fetch(url: String, dest: File) {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.instanceFollowRedirects = true
-        conn.connectTimeout = 20000
-        conn.readTimeout = 60000
-        conn.setRequestProperty("User-Agent", "BruteForge/1.0")
-        conn.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
-        conn.disconnect()
+        val temp = File(dest.parentFile, dest.name + ".part")
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 30000
+            readTimeout = 120000
+            setRequestProperty("User-Agent", "BruteForge/1.0")
+        }
+        try {
+            val code = conn.responseCode
+            check(code in 200..299) { "ডাউনলোড সার্ভার HTTP $code দিয়েছে" }
+            conn.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            check(temp.length() > 0L) { "ডাউনলোড করা ফাইল খালি" }
+            if (dest.exists()) check(dest.delete()) { "পুরোনো আর্কাইভ সরানো যায়নি" }
+            check(temp.renameTo(dest)) { "ডাউনলোড আর্কাইভ সংরক্ষণ করা যায়নি" }
+        } finally {
+            temp.delete()
+            conn.disconnect()
+        }
     }
 
     private fun untar(archive: File, dest: File) {
