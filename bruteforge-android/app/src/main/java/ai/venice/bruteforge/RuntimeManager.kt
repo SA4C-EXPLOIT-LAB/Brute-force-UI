@@ -13,7 +13,7 @@ class RuntimeManager(
     private val emit: (String, Map<String, Any?>) -> Unit
 ) {
     companion object {
-        const val PROOT_URL = "https://github.com/termux/proot/releases/download/v5.1.107-64/proot-arm64-static"
+        const val PROOT_URL = "https://raw.githubusercontent.com/proot-me/proot-static-build/master/static/proot-arm64"
         const val ALPINE_VERSION = "3.25.1"
         const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz"
         // Shared across manager instances to prevent concurrent package/rootfs operations.
