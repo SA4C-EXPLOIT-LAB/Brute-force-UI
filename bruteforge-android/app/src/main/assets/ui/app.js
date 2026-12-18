@@ -92,8 +92,13 @@ function renderToolList() {
     const card = document.createElement("div");
     card.className = "tcard";
     const left = document.createElement("div");
-    left.innerHTML = `<b>${t.name}</b><p class="ex">${t.desc}</p>` +
-      (S.installed[t.id] ? `<span class="ok">ইনস্টলড</span>` : `<p class="ex">${t.mode === "runtime" ? "রানটাইম দরকার" : "ডাউনলোড দরকার"}</p>`);
+    const title = document.createElement("b"); title.textContent = t.name;
+    const desc = document.createElement("p"); desc.className = "ex"; desc.textContent = t.desc || "";
+    left.append(title, desc);
+    const status = document.createElement("span");
+    status.className = S.installed[t.id] ? "ok" : "ex";
+    status.textContent = S.installed[t.id] ? "ইনস্টলড" : (t.mode === "runtime" ? "রানটাইম দরকার" : "ডাউনলোড দরকার");
+    left.appendChild(status);
     const right = document.createElement("div");
     const btn = document.createElement("button");
     btn.textContent = S.installed[t.id] ? "আপডেট" : "ডাউনলোড";
@@ -405,7 +410,7 @@ function loadPrefs() {
 /* ---------- offline-only demo and diagnostics ---------- */
 function renderDiagnostics() {
   const data = call("logs");
-  $("diag-log").textContent = (data.logs || []).join("\\n") || "এখনও কোনো লগ নেই";
+  $("diag-log").textContent = (data.logs || []).join("\n") || "এখনও কোনো লগ নেই";
 }
 $("b-refresh-logs").addEventListener("click", renderDiagnostics);
 $("b-clear-logs").addEventListener("click", () => {
@@ -426,7 +431,7 @@ $("b-demo").addEventListener("click", () => {
   samples.forEach((item, index) => {
     S.results.push(item);
     addRow(item);
-    $("log").textContent += "[" + (index + 1) + "] " + item.status + " " + item.url + "\\n";
+    $("log").textContent += "[" + (index + 1) + "] " + item.status + " " + item.url + "\n";
   });
   setStats(100, samples.length, samples.length, 0);
   call("logEvent", "offline_demo_completed");
