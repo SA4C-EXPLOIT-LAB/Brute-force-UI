@@ -138,6 +138,7 @@ function onDetect(p) {
     $("wl-picked").classList.remove("hide");
     $("wl-picked").textContent = "নির্বাচিত: " + (p.name || p.picked) + " (" + p.lines + " লাইন)";
     S.wordlist = p.picked;
+    loadWordlists();
     toast("ফাইল ইমপোর্ট হয়েছে");
   }
 }
