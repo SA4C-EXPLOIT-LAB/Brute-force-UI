@@ -54,7 +54,15 @@ class Bridge(
 
                 "download" -> { diagnostics.record("tool_download_requested", mapOf("tool" to args[0])); tools.download(args[0]); ok() }
                 "installRuntime" -> { runtime.install(); ok() }
-                "pickWordlist" -> { activity.openPicker(); ok() }
+                "pickWordlist" -> {
+                    activity.runOnUiThread {
+                        try { activity.openPicker() }
+                        catch (e: Exception) {
+                            emit("toast", mapOf("msg" to (e.message ?: "ফাইল পিকার খোলা যায়নি"), "bad" to true))
+                        }
+                    }
+                    ok()
+                }
 
                 "logs" -> JSONObject().put("logs", JSONArray(diagnostics.read())).toString()
                 "clearLogs" -> { diagnostics.clear(); diagnostics.record("logs_cleared"); ok() }
@@ -96,7 +104,13 @@ class Bridge(
                     val f = File(args[0])
                     require(f.isFile) { "রিপোর্ট ফাইল পাওয়া যায়নি" }
                     storage.pendingExport = f
-                    activity.openSaveDialog(f.name)
+                    activity.runOnUiThread {
+                        try { activity.openSaveDialog(f.name) }
+                        catch (e: Exception) {
+                            storage.pendingExport = null
+                            emit("toast", mapOf("msg" to (e.message ?: "সেভ ডায়ালগ খোলা যায়নি"), "bad" to true))
+                        }
+                    }
                     ok()
                 }
 
