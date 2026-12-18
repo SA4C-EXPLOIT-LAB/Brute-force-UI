@@ -18,7 +18,7 @@ class Storage(private val ctx: Context) {
     fun seedBundledLists() {
         val dirs = listOf(
             "dirs-small.txt" to "admin\nlogin\napi\nbackup\n.git/config\nrobots.txt\nwp-admin\nconfig.php\nuploads\n",
-            "users-small.txt" to "admin\nroot\nuser\ntest\nguest\nubuntu\n",
+            "users-small.txt" to "admin\nroot\nuser\ntest\nguest\ubuntu\n",
             "pass-small.txt" to "123456\npassword\nadmin\nroot\nletmein\nqwerty\n"
         )
         for ((name, body) in dirs) {
@@ -51,6 +51,10 @@ class Storage(private val ctx: Context) {
     }
 
     fun runDir(jobId: String): File = File(runs, jobId).apply { mkdirs() }
+}
 
-    fun File.lineCount(): Int = try { readLines().count { it.isNotBlank() } } catch (e: Exception) { 0 }
+fun File.lineCount(): Int = try {
+    bufferedReader().useLines { lines -> lines.count { it.isNotBlank() } }
+} catch (e: Exception) {
+    0
 }

@@ -94,7 +94,7 @@ class Runner(
                     val elapsed = ((System.currentTimeMillis() - started) / 1000.0).coerceAtLeast(0.1)
                     payload["done"] = n
                     payload["percent"] = (n * 100.0 / total).coerceAtMost(100.0)
-                    payload["rps"] = (n / elapsed)
+                    payload["rps"] = n.toDouble() / elapsed
                 }
                 emit("line", payload)
                 if (hits[job.id]!!.size >= job.maxResults) process.destroy()

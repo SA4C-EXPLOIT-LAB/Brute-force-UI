@@ -1,8 +1,6 @@
 package ai.venice.bruteforge
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -30,18 +28,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        uri?.let { storage.exportTo(it, bridge.pendingExport) }
+        uri?.let { storage.exportTo(it, storage.pendingExport) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         storage = Storage(this)
-        bridge = Bridge(this, web(), prefs, storage)
 
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        web = WebView(this).also { setContentView(it) }
-        WebView.setWebContentsDebuggingEnabled(true)
+        web = WebView(this)
+        setContentView(web)
+        bridge = Bridge(this, web, prefs, storage)
+
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -61,13 +61,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun web(): WebView {
-        if (!::web.isInitialized) {
-            web = WebView(this)
-        }
-        return web
-    }
-
     fun openPicker() = pickFile.launch(arrayOf("*/*"))
 
     fun openSaveDialog(suggested: String) {
@@ -81,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else super.onBackPressed()
     }
