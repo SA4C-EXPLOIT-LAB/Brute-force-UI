@@ -136,8 +136,9 @@ function onDetect(p) {
   if (p.picked) {
     S.pickedPath = p.picked;
     $("wl-picked").classList.remove("hide");
-    $("wl-picked").textContent = "নির্বাচিত: " + p.picked + " (" + p.lines + " লাইন)";
+    $("wl-picked").textContent = "নির্বাচিত: " + (p.name || p.picked) + " (" + p.lines + " লাইন)";
     S.wordlist = p.picked;
+    toast("ফাইল ইমপোর্ট হয়েছে");
   }
 }
 
@@ -150,22 +151,36 @@ function loadWordlists() {
   for (const w of data.wordlists || []) {
     const row = document.createElement("div");
     row.className = "li";
-    row.innerHTML = `<span>${w.name}<br><span class="p">${w.path}</span></span>`;
+    const info = document.createElement("span");
+    const name = document.createElement("b"); name.textContent = w.name;
+    const path = document.createElement("span"); path.className = "p"; path.textContent = w.path;
+    info.append(name, document.createElement("br"), path);
     const pick = document.createElement("button");
-    pick.textContent = "বাছুন";
+    pick.textContent = S.wordlist === w.path ? "নির্বাচিত" : "বাছুন";
     pick.style.color = "var(--acc)";
     pick.addEventListener("click", () => {
       S.wordlist = w.path;
       $("wl-picked").classList.remove("hide");
       $("wl-picked").textContent = "নির্বাচিত: " + w.name;
+      renderWordlistSelection();
     });
-    row.appendChild(pick);
+    row.append(info, pick);
     host.appendChild(row);
 
     const o = document.createElement("option");
     o.value = w.path; o.textContent = w.name;
     sel.appendChild(o);
   }
+  if (S.wordlist) sel.value = S.wordlist;
+  renderWordlistSelection();
+}
+
+function renderWordlistSelection() {
+  [...$("wl-list").children].forEach(row => {
+    const path = row.querySelector(".p")?.textContent;
+    const button = row.querySelector("button");
+    if (button) button.textContent = path === S.wordlist ? "নির্বাচিত" : "বাছুন";
+  });
 }
 
 $("b-save-wl").addEventListener("click", () => {
@@ -369,7 +384,11 @@ $("x-autostart").addEventListener("change", e => call("setPref", "autoStart", e.
 $("x-notify").addEventListener("change", e => call("setPref", "notify", e.target.checked));
 $("x-max").addEventListener("change", e => call("setPref", "maxResults", Number(e.target.value)));
 $("x-maxtime").addEventListener("change", e => call("setPref", "maxTime", Number(e.target.value)));
-$("x-default-wl").addEventListener("change", e => call("setPref", "defaultWordlist", e.target.value));
+$("x-default-wl").addEventListener("change", e => {
+  S.wordlist = e.target.value;
+  call("setPref", "defaultWordlist", e.target.value);
+  renderWordlistSelection();
+});
 
 function loadPrefs() {
   const p = call("prefs");
@@ -378,10 +397,45 @@ function loadPrefs() {
   $("x-notify").checked = p.notify !== false;
   $("x-max").value = p.maxResults || 2000;
   $("x-maxtime").value = p.maxTime || 30;
+  if (p.defaultWordlist) S.wordlist = p.defaultWordlist;
 }
+
+
+/* ---------- offline-only demo and diagnostics ---------- */
+function renderDiagnostics() {
+  const data = call("logs");
+  $("diag-log").textContent = (data.logs || []).join("\\n") || "এখনও কোনো লগ নেই";
+}
+$("b-refresh-logs").addEventListener("click", renderDiagnostics);
+$("b-clear-logs").addEventListener("click", () => {
+  call("clearLogs");
+  renderDiagnostics();
+});
+$("b-demo").addEventListener("click", () => {
+  if (S.running) return toast("চলমান কাজ শেষ হলে ডেমো চালান", true);
+  S.results = [];
+  $("rows").innerHTML = "";
+  $("log").textContent = "OFFLINE DEMO — কোনো নেটওয়ার্ক রিকোয়েস্ট করা হয়নি।\\n";
+  const samples = [
+    {status:200,url:"https://demo.example.invalid/robots.txt",size:184,extra:"Synthetic fixture"},
+    {status:403,url:"https://demo.example.invalid/admin/",size:92,extra:"Synthetic fixture"},
+    {status:404,url:"https://demo.example.invalid/backup/",size:0,extra:"Synthetic fixture"},
+    {status:200,url:"https://demo.example.invalid/health",size:36,extra:"Synthetic fixture"}
+  ];
+  samples.forEach((item, index) => {
+    S.results.push(item);
+    addRow(item);
+    $("log").textContent += "[" + (index + 1) + "] " + item.status + " " + item.url + "\\n";
+  });
+  setStats(100, samples.length, samples.length, 0);
+  call("logEvent", "offline_demo_completed");
+  renderDiagnostics();
+  toast("অফলাইন ডেমো সম্পন্ন");
+});
 
 /* ---------- boot ---------- */
 renderPresets();
 loadTools();
-loadWordlists();
 loadPrefs();
+loadWordlists();
+renderDiagnostics();
