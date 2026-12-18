@@ -18,7 +18,7 @@ class Storage(private val ctx: Context) {
     fun seedBundledLists() {
         val dirs = listOf(
             "dirs-small.txt" to "admin\nlogin\napi\nbackup\n.git/config\nrobots.txt\nwp-admin\nconfig.php\nuploads\n",
-            "users-small.txt" to "admin\nroot\nuser\ntest\nguest\ubuntu\n",
+            "users-small.txt" to "admin\nroot\nuser\ntest\nguest\\ubuntu\n",
             "pass-small.txt" to "123456\npassword\nadmin\nroot\nletmein\nqwerty\n"
         )
         for ((name, body) in dirs) {

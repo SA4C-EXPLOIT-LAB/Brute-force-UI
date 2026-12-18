@@ -58,7 +58,7 @@ class Runner(
             val cmd = try {
                 builder.build(tool, job, wordlist)
             } catch (e: Exception) {
-                emit("toast", mapOf("msg" to e.message ?: "কমান্ড ত্রুটি", "bad" to true))
+                emit("toast", mapOf("msg" to (e.message ?: "কমান্ড ত্রুটি"), "bad" to true))
                 continue
             }
 
@@ -93,7 +93,7 @@ class Runner(
                 if (n % 5 == 0) {
                     val elapsed = ((System.currentTimeMillis() - started) / 1000.0).coerceAtLeast(0.1)
                     payload["done"] = n
-                    payload["percent"] = (n * 100.0 / total).coerceAtMost(100.0)
+                    payload["percent"] = (n * 100.0 / total.toDouble()).coerceAtMost(100.0)
                     payload["rps"] = n.toDouble() / elapsed
                 }
                 emit("line", payload)
