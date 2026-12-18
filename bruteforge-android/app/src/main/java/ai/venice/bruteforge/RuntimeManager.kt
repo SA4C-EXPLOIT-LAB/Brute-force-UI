@@ -61,7 +61,13 @@ class RuntimeManager(
     }
 
     private fun ensureRuntimeReadyLocked() {
-        if (runtimeReady && proot.canExecute() && File(storage.rootfs, "bin/sh").exists()) return
+        val shell = File(storage.rootfs, "bin/sh")
+        val marker = File(storage.root, ".runtime-ready-$ALPINE_VERSION")
+        if (runtimeReady && proot.canExecute() && shell.exists()) return
+        if (marker.isFile && proot.canExecute() && shell.exists()) {
+            runtimeReady = true
+            return
+        }
         if (proot.exists() && !proot.canExecute()) proot.setExecutable(true)
         if (!proot.canExecute()) {
             emit("runtime", mapOf("line" to "PRoot ডাউনলোড হচ্ছে…"))
@@ -69,7 +75,6 @@ class RuntimeManager(
             check(proot.setExecutable(true) || proot.canExecute()) { "PRoot executable করা যায়নি" }
         }
 
-        val shell = File(storage.rootfs, "bin/sh")
         if (!shell.exists()) {
             emit("runtime", mapOf("line" to "Alpine Linux rootfs ডাউনলোড হচ্ছে…"))
             val archive = File(storage.bin, "rootfs.tar.gz")
@@ -89,6 +94,7 @@ class RuntimeManager(
         runChecked(listOf("apk", "update"), "apk update ব্যর্থ")
         // Alpine requires --available when migrating between stable branches.
         runChecked(listOf("apk", "upgrade", "--available", "--no-cache"), "Alpine package migration ব্যর্থ")
+        marker.writeText(ALPINE_VERSION)
         runtimeReady = true
         runtimeFailure = null
     }
