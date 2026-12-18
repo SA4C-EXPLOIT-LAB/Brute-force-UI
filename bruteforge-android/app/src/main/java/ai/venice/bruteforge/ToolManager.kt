@@ -50,7 +50,7 @@ class ToolManager(
             val process = ProcessBuilder(command)
                 .redirectErrorStream(true)
                 .redirectOutput(probeLog)
-                .apply { if (runtimeMode) environment()["PROOT_NO_SECCOMP"] = "1" }
+                .apply { if (runtimeMode) { environment()["PROOT_NO_SECCOMP"] = "1"; environment()["PROOT_LOADER"] = RuntimeManager(storage, emit).proot.absolutePath.let { File(storage.bin, "proot-runtime/loader").absolutePath } } }
                 .start()
             val finished = process.waitFor(6, java.util.concurrent.TimeUnit.SECONDS)
             if (!finished) {
