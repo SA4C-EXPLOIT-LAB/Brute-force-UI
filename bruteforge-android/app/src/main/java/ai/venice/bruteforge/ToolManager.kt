@@ -77,7 +77,10 @@ class ToolManager(
             try {
                 if (entry.optString("mode") == "runtime") {
                     RuntimeManager(storage, emit).ensurePackage(entry.getString("runtimePkg"))
-                    emit("toast", mapOf("msg" to "${entry.getString("name")} ইনস্টলড"))
+                    check(installed(id)) {
+                        "${entry.getString("name")} প্যাকেজ ইনস্টল হয়েছে, কিন্তু executable চালিয়ে যাচাই করা যায়নি"
+                    }
+                    emit("toast", mapOf("msg" to "${entry.getString("name")} ইনস্টলড ও যাচাইকৃত"))
                     emit("tools", mapOf("reload" to true))
                     return@Thread
                 }
@@ -98,8 +101,9 @@ class ToolManager(
                     if (found.parentFile != storage.bin) found.copyTo(binary, overwrite = true)
                 }
                 binary.setExecutable(true)
+                check(installed(id)) { "${entry.getString("name")} ডাউনলোড হয়েছে, কিন্তু executable চালু করে যাচাই করা যায়নি" }
                 archive.delete()
-                emit("toast", mapOf("msg" to "${entry.getString("name")} প্রস্তুত"))
+                emit("toast", mapOf("msg" to "${entry.getString("name")} ইনস্টলড ও যাচাইকৃত"))
                 emit("tools", mapOf("reload" to true))
             } catch (e: Exception) {
                 emit("toast", mapOf("msg" to "ডাউনলোড ব্যর্থ: ${e.message}", "bad" to true))
