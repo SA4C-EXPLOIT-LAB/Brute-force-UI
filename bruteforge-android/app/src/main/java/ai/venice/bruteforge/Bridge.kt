@@ -15,7 +15,8 @@ class Bridge(
     private val tools = ToolManager(activity, storage, ::emit)
     private val runtime = RuntimeManager(storage, ::emit)
     private val notifier = Notifier(activity, prefs)
-    private val runner = Runner(activity, storage, prefs, tools, runtime, ::emit, notifier)
+    private val diagnostics = Diagnostics(activity)
+    private val runner = Runner(activity, storage, prefs, tools, runtime, ::emit, notifier, diagnostics)
     private val reports = ReportEngine(activity, storage)
     private var lastJob: Job? = null
 
@@ -48,9 +49,13 @@ class Bridge(
                         it.getString("id") to tools.installed(it.getString("id"))
                     })).toString()
 
-                "download" -> { tools.download(args[0]); ok() }
+                "download" -> { diagnostics.record("tool_download_requested", mapOf("tool" to args[0])); tools.download(args[0]); ok() }
                 "installRuntime" -> { runtime.install(); ok() }
                 "pickWordlist" -> { activity.openPicker(); ok() }
+
+                "logs" -> JSONObject().put("logs", JSONArray(diagnostics.read())).toString()
+                "clearLogs" -> { diagnostics.clear(); diagnostics.record("logs_cleared"); ok() }
+                "logEvent" -> { diagnostics.record(args[0].take(80)); ok() }
 
                 "wordlists" -> JSONObject().put("wordlists",
                     JSONArray(storage.lists.listFiles()?.filter { it.isFile }?.map {
@@ -70,6 +75,7 @@ class Bridge(
                     val id = Randomizer.jobId()
                     val job = Job.from(args[0], id)
                     lastJob = job
+                    diagnostics.record("job_requested", mapOf("jobId" to id, "tools" to job.tools.joinToString(",")))
                     runner.start(job)
                     JSONObject().put("jobId", id).toString()
                 }
