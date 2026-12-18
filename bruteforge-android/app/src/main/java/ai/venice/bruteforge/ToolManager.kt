@@ -24,10 +24,50 @@ class ToolManager(
 
     fun installed(id: String): Boolean {
         val entry = catalog.firstOrNull { it.getString("id") == id } ?: return false
-        if (entry.optString("mode") == "runtime") {
-            return File(storage.rootfs, "usr/bin/" + entry.getString("binary")).exists()
+        val binary = entry.getString("binary")
+        val runtimeMode = entry.optString("mode") == "runtime"
+        val executable = if (runtimeMode) {
+            File(storage.rootfs, "usr/bin/$binary")
+        } else {
+            File(storage.bin, binary)
         }
-        return File(storage.bin, entry.getString("binary")).canExecute()
+        if (!executable.isFile || (!runtimeMode && !executable.canExecute())) return false
+
+        // A file's presence is not proof that it can actually run. Probe the real
+        // executable (inside PRoot for Alpine packages) before showing "installed".
+        val probeArg = when (id) {
+            "hydra", "medusa" -> "-h"
+            "dirsearch" -> "--version"
+            else -> "--help"
+        }
+        val probeLog = File(ctx.cacheDir, "probe-$id.log")
+        return try {
+            val command = if (runtimeMode) {
+                RuntimeManager(storage, emit).prefix(listOf(binary, probeArg))
+            } else {
+                listOf(executable.absolutePath, probeArg)
+            }
+            val process = ProcessBuilder(command)
+                .redirectErrorStream(true)
+                .redirectOutput(probeLog)
+                .apply { if (runtimeMode) environment()["PROOT_NO_SECCOMP"] = "1" }
+                .start()
+            val finished = process.waitFor(6, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                false
+            } else {
+                val output = if (probeLog.isFile) probeLog.readText() else ""
+                process.exitValue() != 127 &&
+                    output.isNotBlank() &&
+                    !output.contains("not found", ignoreCase = true) &&
+                    !output.contains("error while loading shared libraries", ignoreCase = true)
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            probeLog.delete()
+        }
     }
 
     fun download(id: String) {
