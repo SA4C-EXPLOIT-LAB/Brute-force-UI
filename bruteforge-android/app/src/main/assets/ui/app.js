@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const S = {
   tools: [],
   installed: {},
+  downloadState: {},
   selected: [],
   wordlist: "",
   pickedPath: "",
@@ -34,6 +35,7 @@ window.BFUI = {
     if (type === "done") onDone(payload);
     if (type === "detect") onDetect(payload);
     if (type === "runtime") onRuntime(payload);
+    if (type === "toolDownload") onToolDownload(payload);
     if (type === "tools" && payload.reload) {
       loadTools();
       loadWordlists();
@@ -85,6 +87,12 @@ function renderToolPick() {
   }
 }
 
+function onToolDownload(p) {
+  if (!p || !p.id) return;
+  S.downloadState[p.id] = { status: p.status || "working", message: p.message || "" };
+  renderToolList();
+}
+
 function renderToolList() {
   const host = $("tool-list");
   host.innerHTML = "";
@@ -97,21 +105,23 @@ function renderToolList() {
     left.append(title, desc);
     const status = document.createElement("span");
     status.className = S.installed[t.id] ? "ok" : "ex";
-    status.textContent = S.installed[t.id] ? "ইনস্টলড" : (t.mode === "runtime" ? "রানটাইম দরকার" : "ডাউনলোড দরকার");
+    const ds = S.downloadState[t.id];
+    status.textContent = ds ? ds.message : (S.installed[t.id] ? "ইনস্টলড" : (t.mode === "runtime" ? "রানটাইম দরকার" : "ডাউনলোড দরকার"));
+    if (ds?.status === "failed") status.className = "ex";
+    if (ds?.status === "success") status.className = "ok";
     left.appendChild(status);
     const right = document.createElement("div");
     const btn = document.createElement("button");
-    btn.textContent = S.installed[t.id] ? "আপডেট" : "ডাউনলোড";
+    btn.textContent = ["starting", "installing", "downloading", "extracting", "verifying"].includes(ds?.status) ? "চলছে…" : (ds?.status === "failed" ? "আবার চেষ্টা" : (S.installed[t.id] ? "আপডেট" : "ডাউনলোড"));
+    btn.disabled = ["starting", "installing", "downloading", "extracting", "verifying"].includes(ds?.status);
     btn.addEventListener("click", () => {
-      btn.disabled = true;
-      btn.textContent = "ডাউনলোড হচ্ছে…";
+      S.downloadState[t.id] = { status: "starting", message: "অনুরোধ পাঠানো হচ্ছে…" };
+      renderToolList();
       const r = call("download", t.id);
       if (r.error) {
+        S.downloadState[t.id] = { status: "failed", message: r.error };
         toast(r.error, true);
-        btn.disabled = false;
-        btn.textContent = "আবার";
-      } else {
-        btn.textContent = "চলছে…";
+        renderToolList();
       }
     });
     right.appendChild(btn);
