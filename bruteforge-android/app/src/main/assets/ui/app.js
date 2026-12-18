@@ -38,7 +38,10 @@ window.BFUI = {
       loadTools();
       loadWordlists();
     }
-    if (type === "toast") toast(payload.msg, payload.bad);
+    if (type === "toast") {
+      toast(payload.msg, payload.bad);
+      if (payload.bad && String(payload.msg || "").startsWith("ডাউনলোড ব্যর্থ:")) renderToolList();
+    }
   }
 };
 
@@ -96,9 +99,15 @@ function renderToolList() {
     btn.textContent = S.installed[t.id] ? "আপডেট" : "ডাউনলোড";
     btn.addEventListener("click", () => {
       btn.disabled = true;
-      btn.textContent = "…";
+      btn.textContent = "ডাউনলোড হচ্ছে…";
       const r = call("download", t.id);
-      if (r.error) { toast(r.error, true); btn.disabled = false; btn.textContent = "আবার"; }
+      if (r.error) {
+        toast(r.error, true);
+        btn.disabled = false;
+        btn.textContent = "আবার";
+      } else {
+        btn.textContent = "চলছে…";
+      }
     });
     right.appendChild(btn);
     card.appendChild(left);
