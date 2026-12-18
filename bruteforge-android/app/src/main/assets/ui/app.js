@@ -34,6 +34,10 @@ window.BFUI = {
     if (type === "done") onDone(payload);
     if (type === "detect") onDetect(payload);
     if (type === "runtime") onRuntime(payload);
+    if (type === "tools" && payload.reload) {
+      loadTools();
+      loadWordlists();
+    }
     if (type === "toast") toast(payload.msg, payload.bad);
   }
 };
