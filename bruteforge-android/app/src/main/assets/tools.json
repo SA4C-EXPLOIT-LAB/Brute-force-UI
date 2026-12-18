@@ -2,56 +2,87 @@
   "version": 1,
   "tools": [
     {
-      "id": "ffuf", "name": "ffuf", "kind": "http", "mode": "native",
+      "id": "ffuf",
+      "name": "ffuf",
+      "kind": "http",
+      "mode": "native",
       "desc": "দ্রুত HTTP ফাজার — ডিরেক্টরি, ফাইল, প্যারাম, vhost।",
       "source": "https://github.com/ffuf/ffuf/releases",
       "urls": {
         "arm64-v8a": "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_linux_arm64.tar.gz",
         "x86_64": "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_linux_amd64.tar.gz"
       },
-      "archive": "tar.gz", "binary": "ffuf"
+      "archive": "tar.gz",
+      "binary": "ffuf"
     },
     {
-      "id": "gobuster", "name": "gobuster", "kind": "http", "mode": "native",
+      "id": "gobuster",
+      "name": "gobuster",
+      "kind": "http",
+      "mode": "native",
       "desc": "dir/dns/vhost/fuzz মোড, হালকা ও নির্ভরযোগ্য।",
       "source": "https://github.com/OJ/gobuster/releases",
       "urls": {
-        "arm64-v8a": "https://github.com/OJ/gobuster/releases/download/v3.8.2/gobuster_Linux_arm64.tar.gz"
+        "arm64-v8a": "https://github.com/OJ/gobuster/releases/download/v3.8.2/gobuster_Linux_arm64.tar.gz",
+        "x86_64": "https://github.com/OJ/gobuster/releases/download/v3.8.2/gobuster_Linux_x86_64.tar.gz"
       },
-      "archive": "tar.gz", "binary": "gobuster"
+      "archive": "tar.gz",
+      "binary": "gobuster"
     },
     {
-      "id": "feroxbuster", "name": "feroxbuster", "kind": "http", "mode": "native",
+      "id": "feroxbuster",
+      "name": "feroxbuster",
+      "kind": "http",
+      "mode": "native",
       "desc": "রিকার্সিভ কনটেন্ট ডিসকভারি, স্মার্ট ফিল্টারিং।",
       "source": "https://github.com/epi052/feroxbuster/releases",
       "urls": {
-        "arm64-v8a": "https://github.com/epi052/feroxbuster/releases/download/v2.10.4/aarch64-linux-feroxbuster.zip"
+        "arm64-v8a": "https://github.com/epi052/feroxbuster/releases/download/v2.10.4/aarch64-linux-feroxbuster.zip",
+        "x86_64": "https://github.com/epi052/feroxbuster/releases/download/v2.10.4/x86_64-linux-feroxbuster.zip",
+        "armeabi-v7a": "https://github.com/epi052/feroxbuster/releases/download/v2.10.4/armv7-linux-feroxbuster.zip"
       },
-      "archive": "zip", "binary": "feroxbuster"
+      "archive": "zip",
+      "binary": "feroxbuster"
     },
     {
-      "id": "hydra", "name": "hydra", "kind": "net", "mode": "runtime",
+      "id": "hydra",
+      "name": "hydra",
+      "kind": "net",
+      "mode": "runtime",
       "desc": "লগিন ব্রুটফোর্স — SSH/FTP/SMB/RDP/MySQL/HTTP ফর্ম সহ।",
       "source": "https://github.com/vanhauser-thc/thc-hydra",
-      "runtimePkg": "hydra", "binary": "hydra"
+      "runtimePkg": "hydra",
+      "binary": "hydra"
     },
     {
-      "id": "medusa", "name": "medusa", "kind": "net", "mode": "runtime",
+      "id": "medusa",
+      "name": "medusa",
+      "kind": "net",
+      "mode": "runtime",
       "desc": "প্যারালাল নেটওয়ার্ক লগিন ব্রুটফোর্স।",
       "source": "https://github.com/jmk-foofus/medusa",
-      "runtimePkg": "medusa", "binary": "medusa"
+      "runtimePkg": "medusa",
+      "binary": "medusa"
     },
     {
-      "id": "dirsearch", "name": "dirsearch", "kind": "http", "mode": "runtime",
+      "id": "dirsearch",
+      "name": "dirsearch",
+      "kind": "http",
+      "mode": "runtime",
       "desc": "ক্লাসিক ডিরেক্টরি স্ক্যানার, সমৃদ্ধ ফিল্টার।",
       "source": "https://github.com/maurosoria/dirsearch",
-      "runtimePkg": "dirsearch", "binary": "dirsearch"
+      "runtimePkg": "dirsearch",
+      "binary": "dirsearch"
     },
     {
-      "id": "wfuzz", "name": "wfuzz", "kind": "http", "mode": "runtime",
+      "id": "wfuzz",
+      "name": "wfuzz",
+      "kind": "http",
+      "mode": "runtime",
       "desc": "ফ্লেক্সিবল ফাজার, শক্তিশালী ফিল্টার সিনট্যাক্স।",
       "source": "https://github.com/xmendez/wfuzz",
-      "runtimePkg": "wfuzz", "binary": "wfuzz"
+      "runtimePkg": "wfuzz",
+      "binary": "wfuzz"
     }
   ]
-    }
+}
