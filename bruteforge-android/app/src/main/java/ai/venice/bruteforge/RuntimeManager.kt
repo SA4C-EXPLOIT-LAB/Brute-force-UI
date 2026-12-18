@@ -14,7 +14,8 @@ class RuntimeManager(
 ) {
     companion object {
         const val PROOT_URL = "https://github.com/termux/proot/releases/download/v5.1.107-64/proot-arm64-static"
-        const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz"
+        const val ALPINE_VERSION = "3.25.1"
+        const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz"
     }
 
     private val installLock = Any()
@@ -83,10 +84,22 @@ class RuntimeManager(
         check(shell.exists()) { "Alpine rootfs-এ /bin/sh পাওয়া যায়নি" }
         check(proot.canExecute()) { "PRoot executable নয়" }
 
-        emit("runtime", mapOf("line" to "Alpine package index আপডেট হচ্ছে…"))
+        configureRepositories()
+        emit("runtime", mapOf("line" to "Alpine $ALPINE_VERSION package index আপডেট হচ্ছে…"))
         runChecked(listOf("apk", "update"), "apk update ব্যর্থ")
+        // Alpine requires --available when migrating between stable branches.
+        runChecked(listOf("apk", "upgrade", "--available", "--no-cache"), "Alpine package migration ব্যর্থ")
         runtimeReady = true
         runtimeFailure = null
+    }
+
+    private fun configureRepositories() {
+        val repoFile = File(storage.rootfs, "etc/apk/repositories")
+        repoFile.parentFile?.mkdirs()
+        repoFile.writeText(
+            "https://dl-cdn.alpinelinux.org/alpine/v3.25/main\n" +
+                "https://dl-cdn.alpinelinux.org/alpine/v3.25/community\n"
+        )
     }
 
     fun prefix(cmd: List<String>): List<String> {
