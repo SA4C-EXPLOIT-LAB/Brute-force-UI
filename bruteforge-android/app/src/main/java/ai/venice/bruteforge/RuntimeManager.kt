@@ -60,6 +60,7 @@ class RuntimeManager(
     }
 
     private fun ensureRuntimeReadyLocked() {
+        if (runtimeReady && proot.canExecute() && File(storage.rootfs, "bin/sh").exists()) return
         if (proot.exists() && !proot.canExecute()) proot.setExecutable(true)
         if (!proot.canExecute()) {
             emit("runtime", mapOf("line" to "PRoot ডাউনলোড হচ্ছে…"))
@@ -152,7 +153,7 @@ class RuntimeManager(
                     when {
                         entry.isSymbolicLink -> {
                             val link = File(entry.linkName)
-                            val target = if (link.isAbsolute) link.canonicalFile else File(out.parentFile, entry.linkName).canonicalFile
+                            val target = if (link.isAbsolute) File(root, entry.linkName.removePrefix("/")).canonicalFile else File(out.parentFile, entry.linkName).canonicalFile
                             check(target.toPath().startsWith(root.toPath())) { "Rootfs archive-এ root-এর বাইরের symlink" }
                             if (out.exists() || Files.isSymbolicLink(out.toPath())) out.delete()
                             Files.createSymbolicLink(out.toPath(), out.parentFile.toPath().relativize(target.toPath()))
