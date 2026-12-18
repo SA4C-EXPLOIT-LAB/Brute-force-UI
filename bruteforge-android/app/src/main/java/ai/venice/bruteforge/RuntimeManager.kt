@@ -68,6 +68,9 @@ class RuntimeManager(
     }
 
     private fun ensureRuntimeReadyLocked() {
+        check(android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
+            "Linux Runtime বর্তমানে শুধু ARM64 Android ডিভাইসে সমর্থিত; এই ডিভাইসের ABI: ${android.os.Build.SUPPORTED_ABIS.joinToString()}"
+        }
         val shell = File(storage.rootfs, "bin/sh")
         val marker = File(storage.root, ".runtime-ready-$ALPINE_VERSION")
         if (runtimeReady && proot.canExecute() && shell.exists()) return
