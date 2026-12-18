@@ -36,7 +36,8 @@ class Storage(private val ctx: Context) {
         val dest = File(lists, name)
         val temp = File(lists, ".$name.tmp")
         return try {
-            val input = ctx.contentResolver.openInputStream(uri) ?: return null
+            val input = ctx.contentResolver.openInputStream(uri)
+                ?: throw IOException("নির্বাচিত ফাইলটি পড়া যাচ্ছে না")
             input.use { source ->
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -53,9 +54,9 @@ class Storage(private val ctx: Context) {
             if (temp.length() == 0L) throw IOException("খালি ফাইল ইমপোর্ট করা যাবে না")
             moveReplace(temp, dest)
             dest
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             temp.delete()
-            null
+            throw e
         }
     }
 
