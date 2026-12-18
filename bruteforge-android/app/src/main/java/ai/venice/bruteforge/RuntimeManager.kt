@@ -24,7 +24,13 @@ class RuntimeManager(
 
     val proot: File get() = File(storage.bin, "proot")
     val ready: Boolean
-        get() = runtimeReady || (File(storage.root, ".runtime-ready-$ALPINE_VERSION").isFile && proot.canExecute() && File(storage.rootfs, "bin/sh").exists())
+        get() {
+            if (runtimeReady) return true
+            val marker = File(storage.root, ".runtime-ready-$ALPINE_VERSION")
+            val markerValid = try { marker.isFile && marker.readText().trim() == ALPINE_VERSION }
+                catch (_: Exception) { false }
+            return markerValid && proot.canExecute() && File(storage.rootfs, "bin/sh").isFile
+        }
 
     fun install() {
         Thread {
@@ -64,7 +70,9 @@ class RuntimeManager(
         val shell = File(storage.rootfs, "bin/sh")
         val marker = File(storage.root, ".runtime-ready-$ALPINE_VERSION")
         if (runtimeReady && proot.canExecute() && shell.exists()) return
-        if (marker.isFile && proot.canExecute() && shell.exists()) {
+        val markerValid = try { marker.isFile && marker.readText().trim() == ALPINE_VERSION }
+            catch (_: Exception) { false }
+        if (markerValid && proot.canExecute() && shell.isFile) {
             runtimeReady = true
             return
         }
@@ -75,18 +83,26 @@ class RuntimeManager(
             check(proot.setExecutable(true) || proot.canExecute()) { "PRoot executable করা যায়নি" }
         }
 
-        if (!shell.exists()) {
+        if (!markerValid || !shell.isFile) {
             emit("runtime", mapOf("line" to "Alpine Linux rootfs ডাউনলোড হচ্ছে…"))
             val archive = File(storage.bin, "rootfs.tar.gz")
+            val staging = File(storage.rootfs.parentFile, "rootfs.installing")
+            staging.deleteRecursively()
             try {
                 fetch(ROOTFS_URL, archive)
-                storage.rootfs.mkdirs()
-                extract(archive, storage.rootfs)
+                check(staging.mkdirs() || staging.isDirectory) { "Rootfs staging directory তৈরি করা যায়নি" }
+                extract(archive, staging)
+                check(File(staging, "bin/sh").isFile) { "ডাউনলোড করা rootfs অসম্পূর্ণ" }
+                if (storage.rootfs.exists()) {
+                    check(storage.rootfs.deleteRecursively()) { "পুরোনো অসম্পূর্ণ rootfs সরানো যায়নি" }
+                }
+                check(staging.renameTo(storage.rootfs)) { "নতুন rootfs সক্রিয় করা যায়নি" }
             } finally {
                 archive.delete()
+                staging.deleteRecursively()
             }
         }
-        check(shell.exists()) { "Alpine rootfs-এ /bin/sh পাওয়া যায়নি" }
+        check(shell.isFile) { "Alpine rootfs-এ /bin/sh পাওয়া যায়নি" }
         check(proot.canExecute()) { "PRoot executable নয়" }
 
         configureRepositories()
@@ -94,7 +110,10 @@ class RuntimeManager(
         runChecked(listOf("apk", "update"), "apk update ব্যর্থ")
         // Alpine requires --available when migrating between stable branches.
         runChecked(listOf("apk", "upgrade", "--available", "--no-cache"), "Alpine package migration ব্যর্থ")
-        marker.writeText(ALPINE_VERSION)
+        val markerTemp = File(storage.root, marker.name + ".tmp")
+        markerTemp.writeText(ALPINE_VERSION)
+        if (marker.exists()) check(marker.delete()) { "পুরোনো runtime marker সরানো যায়নি" }
+        check(markerTemp.renameTo(marker)) { "Runtime readiness marker সংরক্ষণ করা যায়নি" }
         runtimeReady = true
         runtimeFailure = null
     }
