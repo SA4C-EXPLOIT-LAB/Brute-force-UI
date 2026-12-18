@@ -1,10 +1,12 @@
 package ai.venice.bruteforge
 
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Files
 
 class RuntimeManager(
     private val storage: Storage,
@@ -15,46 +17,79 @@ class RuntimeManager(
         const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz"
     }
 
+    private val installLock = Any()
+    @Volatile private var runtimeReady = false
+    @Volatile private var runtimeFailure: String? = null
+
     val proot: File get() = File(storage.bin, "proot")
-    val ready: Boolean get() = proot.exists() && File(storage.rootfs, "bin/sh").exists()
+    val ready: Boolean
+        get() = runtimeReady || (proot.canExecute() && File(storage.rootfs, "bin/sh").exists())
 
     fun install() {
         Thread {
             try {
-                if (!proot.exists()) {
-                    emit("runtime", mapOf("line" to "proot ডাউনলোড হচ্ছে…"))
-                    fetch(PROOT_URL, proot)
-                    proot.setExecutable(true)
-                }
-                if (!File(storage.rootfs, "bin/sh").exists()) {
-                    emit("runtime", mapOf("line" to "Alpine রুটফস ডাউনলোড হচ্ছে…"))
-                    val tar = File(storage.bin, "rootfs.tar.gz")
-                    fetch(ROOTFS_URL, tar)
-                    storage.rootfs.mkdirs()
-                    extract(tar, storage.rootfs)
-                    tar.delete()
-                }
-                emit("runtime", mapOf("line" to "apk আপডেট…"))
-                val p = shell(listOf("apk", "update"))
-                p.waitFor()
+                ensureRuntimeReady()
                 emit("runtime", mapOf("line" to "রানটাইম প্রস্তুত"))
                 emit("toast", mapOf("msg" to "রানটাইম ইনস্টলড"))
+                emit("tools", mapOf("reload" to true))
             } catch (e: Exception) {
-                emit("runtime", mapOf("line" to "ব্যর্থ: ${e.message}"))
-                emit("toast", mapOf("msg" to "রানটাইম ব্যর্থ: ${e.message}", "bad" to true))
+                runtimeFailure = e.message ?: e.javaClass.simpleName
+                emit("runtime", mapOf("line" to "ব্যর্থ: $runtimeFailure"))
+                emit("toast", mapOf("msg" to "রানটাইম ব্যর্থ: $runtimeFailure", "bad" to true))
             }
         }.start()
     }
 
+    /**
+     * Serializes bootstrap and package-manager operations. Previously install() ran apk update
+     * asynchronously while ensurePackage() could start apk add as soon as /bin/sh appeared.
+     * That raced Alpine's package database lock and produced intermittent install failures.
+     */
     fun ensurePackage(pkg: String) {
-        if (!ready) install()
-        while (!ready) Thread.sleep(1500)
-        val p = shell(listOf("apk", "add", "--no-cache", pkg))
-        p.inputStream.bufferedReader().forEachLine { emit("runtime", mapOf("line" to it)) }
-        p.waitFor()
+        require(pkg.matches(Regex("[A-Za-z0-9+_.-]+"))) { "অবৈধ প্যাকেজ নাম" }
+        synchronized(installLock) {
+            ensureRuntimeReadyLocked()
+            emit("runtime", mapOf("line" to "$pkg ইনস্টল হচ্ছে…"))
+            runChecked(listOf("apk", "add", "--no-cache", pkg), "প্যাকেজ ইনস্টল ব্যর্থ")
+            emit("runtime", mapOf("line" to "$pkg ইনস্টল সম্পন্ন"))
+        }
+    }
+
+    private fun ensureRuntimeReady() {
+        synchronized(installLock) { ensureRuntimeReadyLocked() }
+    }
+
+    private fun ensureRuntimeReadyLocked() {
+        if (proot.exists() && !proot.canExecute()) proot.setExecutable(true)
+        if (!proot.canExecute()) {
+            emit("runtime", mapOf("line" to "PRoot ডাউনলোড হচ্ছে…"))
+            fetch(PROOT_URL, proot)
+            check(proot.setExecutable(true) || proot.canExecute()) { "PRoot executable করা যায়নি" }
+        }
+
+        val shell = File(storage.rootfs, "bin/sh")
+        if (!shell.exists()) {
+            emit("runtime", mapOf("line" to "Alpine Linux rootfs ডাউনলোড হচ্ছে…"))
+            val archive = File(storage.bin, "rootfs.tar.gz")
+            try {
+                fetch(ROOTFS_URL, archive)
+                storage.rootfs.mkdirs()
+                extract(archive, storage.rootfs)
+            } finally {
+                archive.delete()
+            }
+        }
+        check(shell.exists()) { "Alpine rootfs-এ /bin/sh পাওয়া যায়নি" }
+        check(proot.canExecute()) { "PRoot executable নয়" }
+
+        emit("runtime", mapOf("line" to "Alpine package index আপডেট হচ্ছে…"))
+        runChecked(listOf("apk", "update"), "apk update ব্যর্থ")
+        runtimeReady = true
+        runtimeFailure = null
     }
 
     fun prefix(cmd: List<String>): List<String> {
+        check(ready) { "আগে Linux Runtime ইনস্টল করুন" }
         val base = mutableListOf(
             proot.absolutePath,
             "-r", storage.rootfs.absolutePath,
@@ -73,26 +108,69 @@ class RuntimeManager(
             .apply { environment()["PROOT_NO_SECCOMP"] = "1" }
             .start()
 
+    private fun runChecked(cmd: List<String>, error: String) {
+        val process = shell(cmd)
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val exit = process.waitFor()
+        output.lineSequence().filter { it.isNotBlank() }
+            .forEach { emit("runtime", mapOf("line" to it)) }
+        check(exit == 0) { "$error (exit=$exit)" }
+    }
+
     private fun fetch(url: String, dest: File) {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.instanceFollowRedirects = true
-        conn.connectTimeout = 20000
-        conn.readTimeout = 120000
-        conn.setRequestProperty("User-Agent", "BruteForge/1.0")
-        conn.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
-        conn.disconnect()
+        val temp = File(dest.parentFile, dest.name + ".part")
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 30000
+            readTimeout = 180000
+            setRequestProperty("User-Agent", "BruteForge/1.0")
+        }
+        try {
+            val code = conn.responseCode
+            check(code in 200..299) { "ডাউনলোড সার্ভার HTTP $code দিয়েছে" }
+            conn.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+            check(temp.length() > 0L) { "ডাউনলোড করা ফাইল খালি" }
+            if (dest.exists()) check(dest.delete()) { "পুরোনো ফাইল সরানো যায়নি" }
+            check(temp.renameTo(dest)) { "ডাউনলোড ফাইল সংরক্ষণ করা যায়নি" }
+        } finally {
+            temp.delete()
+            conn.disconnect()
+        }
     }
 
     private fun extract(archive: File, dest: File) {
+        val root = dest.canonicalFile
         TarArchiveInputStream(GzipCompressorInputStream(archive.inputStream())).use { tar ->
-            var entry = tar.nextEntry
+            var entry: TarArchiveEntry? = tar.nextEntry
             while (entry != null) {
-                val out = File(dest, entry.name)
-                if (entry.isDirectory) out.mkdirs()
-                else {
+                val out = File(root, entry.name).canonicalFile
+                check(out.toPath().startsWith(root.toPath())) { "Rootfs archive-এ অবৈধ path" }
+                if (entry.isDirectory) {
+                    out.mkdirs()
+                } else {
                     out.parentFile?.mkdirs()
-                    out.outputStream().use { tar.copyTo(it) }
-                    if (entry.mode and 0b001_001_001 != 0) out.setExecutable(true)
+                    when {
+                        entry.isSymbolicLink -> {
+                            val link = File(entry.linkName)
+                            val target = if (link.isAbsolute) link.canonicalFile else File(out.parentFile, entry.linkName).canonicalFile
+                            check(target.toPath().startsWith(root.toPath())) { "Rootfs archive-এ root-এর বাইরের symlink" }
+                            if (out.exists() || Files.isSymbolicLink(out.toPath())) out.delete()
+                            Files.createSymbolicLink(out.toPath(), out.parentFile.toPath().relativize(target.toPath()))
+                        }
+                        entry.isLink -> {
+                            val target = File(root, entry.linkName).canonicalFile
+                            check(target.toPath().startsWith(root.toPath()) && target.isFile) { "Rootfs archive-এ অবৈধ hard link" }
+                            if (out.exists()) out.delete()
+                            Files.createLink(out.toPath(), target.toPath())
+                        }
+                        else -> {
+                            out.outputStream().use { tar.copyTo(it) }
+                            val mode = entry.mode
+                            if (mode and 0b001_001_001 != 0) out.setExecutable(true, false)
+                            if (mode and 0b000_100_100 != 0) out.setReadable(true, false)
+                            if (mode and 0b000_010_010 != 0) out.setWritable(true, false)
+                        }
+                    }
                 }
                 entry = tar.nextEntry
             }
