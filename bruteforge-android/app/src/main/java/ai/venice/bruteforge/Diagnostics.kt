@@ -17,11 +17,11 @@ class Diagnostics(ctx: Context) {
             try {
                 val row = JSONObject()
                     .put("time", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date()))
-                    .put("event", event)
-                details.forEach { (key, value) -> row.put(key, value) }
+                    .put("event", event.take(80))
+                details.forEach { (key, value) -> row.put(key.take(80), value) }
                 file.appendText(row.toString() + "\n")
-                if (file.length() > 512 * 1024) {
-                    val tail = file.readLines().takeLast(500)
+                if (file.length() > MAX_BYTES) {
+                    val tail = file.readLines().takeLast(MAX_LINES)
                     file.writeText(tail.joinToString("\n", postfix = if (tail.isEmpty()) "" else "\n"))
                 }
             } catch (_: Exception) { }
@@ -29,11 +29,18 @@ class Diagnostics(ctx: Context) {
     }
 
     fun read(limit: Int = 200): List<String> = synchronized(lock) {
-        try { if (file.isFile) file.readLines().takeLast(limit) else emptyList() }
-        catch (_: Exception) { emptyList() }
+        try {
+            if (file.isFile) file.readLines().takeLast(limit.coerceIn(1, MAX_LINES))
+            else emptyList()
+        } catch (_: Exception) { emptyList() }
     }
 
     fun clear() = synchronized(lock) {
         try { if (file.exists()) file.delete() } catch (_: Exception) { }
+    }
+
+    private companion object {
+        const val MAX_BYTES = 512 * 1024L
+        const val MAX_LINES = 200
     }
 }
