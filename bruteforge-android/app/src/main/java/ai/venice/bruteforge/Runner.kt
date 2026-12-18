@@ -13,7 +13,8 @@ class Runner(
     private val tools: ToolManager,
     private val runtime: RuntimeManager,
     private val emit: (String, Map<String, Any?>) -> Unit,
-    private val notifier: Notifier
+    private val notifier: Notifier,
+    private val diagnostics: Diagnostics
 ) {
     private val running = ConcurrentHashMap<String, Process>()
     private val cancelled = ConcurrentHashMap<String, AtomicBoolean>()
@@ -29,6 +30,7 @@ class Runner(
 
     fun stop(jobId: String) {
         cancelled[jobId]?.set(true)
+        diagnostics.record("job_stop_requested", mapOf("jobId" to jobId))
         running[jobId]?.destroy()
         emit("state", mapOf("running" to false))
     }
@@ -36,11 +38,13 @@ class Runner(
     fun results(jobId: String): List<Hit> = hits[jobId] ?: emptyList()
 
     private fun execute(job: Job) {
+        diagnostics.record("job_started", mapOf("jobId" to job.id, "toolCount" to job.tools.size))
         emit("state", mapOf("running" to true))
         notifier.start(job.tools.joinToString("+"), job.host)
 
         val wordlist = File(job.wordlist).let { if (it.isAbsolute) it else File(storage.root, job.wordlist) }
         if (!wordlist.exists()) {
+            diagnostics.record("job_failed", mapOf("jobId" to job.id, "reason" to "wordlist_missing"))
             emit("toast", mapOf("msg" to "ডিকশনারি পাওয়া যায়নি", "bad" to true))
             emit("state", mapOf("running" to false))
             return
@@ -51,6 +55,7 @@ class Runner(
         for (tool in job.tools) {
             if (cancelled[job.id]?.get() == true) break
             if (!tools.installed(tool)) {
+                diagnostics.record("tool_unavailable", mapOf("jobId" to job.id, "tool" to tool))
                 emit("toast", mapOf("msg" to "$tool ইনস্টল নেই", "bad" to true))
                 continue
             }
@@ -58,6 +63,7 @@ class Runner(
             val cmd = try {
                 builder.build(tool, job, wordlist)
             } catch (e: Exception) {
+                diagnostics.record("command_build_failed", mapOf("jobId" to job.id, "tool" to tool, "reason" to (e.message ?: "unknown")))
                 emit("toast", mapOf("msg" to (e.message ?: "কমান্ড ত্রুটি"), "bad" to true))
                 continue
             }
@@ -70,6 +76,7 @@ class Runner(
             pb.environment()["HOME"] = storage.root.absolutePath
 
             val process = try { pb.start() } catch (e: Exception) {
+                diagnostics.record("process_start_failed", mapOf("jobId" to job.id, "tool" to tool, "reason" to (e.message ?: "unknown")))
                 emit("toast", mapOf("msg" to "চালু করা যায়নি: ${e.message}", "bad" to true))
                 continue
             }
@@ -100,8 +107,9 @@ class Runner(
                 if (hits[job.id]!!.size >= job.maxResults) process.destroy()
             }
 
-            process.waitFor()
+            val exitCode = process.waitFor()
             running.remove(job.id)
+            diagnostics.record("tool_process_finished", mapOf("jobId" to job.id, "tool" to tool, "exitCode" to exitCode, "lines" to counter.get()))
 
             emit("done", mapOf("tool" to tool, "found" to (hits[job.id]?.size ?: 0)))
             notifier.hit(tool, hits[job.id]?.size ?: 0)
@@ -112,6 +120,7 @@ class Runner(
             }
         }
 
+        diagnostics.record("job_finished", mapOf("jobId" to job.id, "cancelled" to (cancelled[job.id]?.get() == true), "hits" to (hits[job.id]?.size ?: 0)))
         emit("state", mapOf("running" to false))
         notifier.finish(hits[job.id]?.size ?: 0)
     }
