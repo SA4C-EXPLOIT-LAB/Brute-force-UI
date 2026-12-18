@@ -7,13 +7,16 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 class RuntimeManager(
     private val storage: Storage,
     private val emit: (String, Map<String, Any?>) -> Unit
 ) {
     companion object {
-        const val PROOT_URL = "https://raw.githubusercontent.com/proot-me/proot-static-build/master/static/proot-arm64"
+        const val PROOT_URL = "https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
+        const val PROOT_SHA256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
         const val ALPINE_VERSION = "3.25.1"
         const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz"
         // Shared across manager instances to prevent concurrent package/rootfs operations.
@@ -23,14 +26,16 @@ class RuntimeManager(
     @Volatile private var runtimeReady = false
     @Volatile private var runtimeFailure: String? = null
 
-    val proot: File get() = File(storage.bin, "proot")
+    private val prootDir: File get() = File(storage.bin, "proot-runtime")
+    val proot: File get() = File(prootDir, "proot")
+    private val prootLoader: File get() = File(prootDir, "loader")
     val ready: Boolean
         get() {
             if (runtimeReady) return true
             val marker = File(storage.root, ".runtime-ready-$ALPINE_VERSION")
             val markerValid = try { marker.isFile && marker.readText().trim() == ALPINE_VERSION }
                 catch (_: Exception) { false }
-            return markerValid && proot.canExecute() && File(storage.rootfs, "bin/sh").isFile
+            return markerValid && proot.canExecute() && prootLoader.canRead() && File(storage.rootfs, "bin/sh").isFile
         }
 
     fun install() {
@@ -73,18 +78,43 @@ class RuntimeManager(
         }
         val shell = File(storage.rootfs, "bin/sh")
         val marker = File(storage.root, ".runtime-ready-$ALPINE_VERSION")
-        if (runtimeReady && proot.canExecute() && shell.exists()) return
+        if (runtimeReady && proot.canExecute() && prootLoader.canRead() && shell.exists()) return
         val markerValid = try { marker.isFile && marker.readText().trim() == ALPINE_VERSION }
             catch (_: Exception) { false }
-        if (markerValid && proot.canExecute() && shell.isFile) {
+        if (markerValid && proot.canExecute() && prootLoader.canRead() && shell.isFile) {
             runtimeReady = true
             return
         }
-        if (proot.exists() && !proot.canExecute()) proot.setExecutable(true)
-        if (!proot.canExecute()) {
-            emit("runtime", mapOf("line" to "PRoot ডাউনলোড হচ্ছে…"))
-            fetch(PROOT_URL, proot)
-            check(proot.setExecutable(true) || proot.canExecute()) { "PRoot executable করা যায়নি" }
+        if (!proot.canExecute() || !prootLoader.canRead()) {
+            emit("runtime", mapOf("line" to "Android-compatible PRoot ডাউনলোড হচ্ছে…"))
+            val archive = File(storage.bin, "proot-aarch64.zip")
+            val staging = File(storage.bin, "proot-runtime.installing")
+            staging.deleteRecursively()
+            try {
+                fetch(PROOT_URL, archive)
+                check(sha256(archive) == PROOT_SHA256) { "PRoot checksum মেলেনি; ডাউনলোড বাতিল" }
+                check(staging.mkdirs() || staging.isDirectory) { "PRoot staging directory তৈরি করা যায়নি" }
+                extractProotZip(archive, staging)
+                val binary = staging.walkTopDown().firstOrNull { it.isFile && it.name == "proot" }
+                    ?: throw IllegalStateException("PRoot archive-এ executable পাওয়া যায়নি")
+                val loader = staging.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
+                    ?: throw IllegalStateException("PRoot archive-এ loader পাওয়া যায়নি")
+                val finalBinary = File(staging, "proot")
+                val finalLoader = File(staging, "loader")
+                if (binary.canonicalFile != finalBinary.canonicalFile) {
+                    check(binary.copyTo(finalBinary, overwrite = true).length() > 0L) { "PRoot binary কপি করা যায়নি" }
+                }
+                if (loader.canonicalFile != finalLoader.canonicalFile) {
+                    check(loader.copyTo(finalLoader, overwrite = true).length() > 0L) { "PRoot loader কপি করা যায়নি" }
+                }
+                check(finalBinary.setExecutable(true) || finalBinary.canExecute()) { "PRoot executable করা যায়নি" }
+                check(finalLoader.setExecutable(true) || finalLoader.canExecute()) { "PRoot loader executable করা যায়নি" }
+                if (prootDir.exists()) check(prootDir.deleteRecursively()) { "পুরোনো PRoot সরানো যায়নি" }
+                check(staging.renameTo(prootDir)) { "PRoot runtime সক্রিয় করা যায়নি" }
+            } finally {
+                archive.delete()
+                staging.deleteRecursively()
+            }
         }
 
         if (!markerValid || !shell.isFile) {
@@ -107,7 +137,7 @@ class RuntimeManager(
             }
         }
         check(shell.isFile) { "Alpine rootfs-এ /bin/sh পাওয়া যায়নি" }
-        check(proot.canExecute()) { "PRoot executable নয়" }
+        check(proot.canExecute() && prootLoader.canRead()) { "PRoot অথবা loader executable নয়" }
 
         configureRepositories()
         emit("runtime", mapOf("line" to "Alpine $ALPINE_VERSION package index আপডেট হচ্ছে…"))
@@ -152,7 +182,8 @@ class RuntimeManager(
     private fun shell(cmd: List<String>): Process =
         ProcessBuilder(commandPrefix(cmd))
             .redirectErrorStream(true)
-            .apply { environment()["PROOT_NO_SECCOMP"] = "1" }
+            .apply { environment()["PROOT_NO_SECCOMP"] = "1"
+                environment()["PROOT_LOADER"] = prootLoader.absolutePath }
             .start()
 
     private fun runChecked(cmd: List<String>, error: String) {
@@ -162,6 +193,38 @@ class RuntimeManager(
         output.lineSequence().filter { it.isNotBlank() }
             .forEach { emit("runtime", mapOf("line" to it)) }
         check(exit == 0) { "$error (exit=$exit)" }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > 0) digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun extractProotZip(archive: File, dest: File) {
+        val root = dest.canonicalFile
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val out = File(root, entry.name).canonicalFile
+                check(out.toPath().startsWith(root.toPath())) { "PRoot archive-এ অবৈধ path" }
+                if (entry.isDirectory) {
+                    check(out.mkdirs() || out.isDirectory) { "PRoot directory তৈরি করা যায়নি" }
+                } else {
+                    out.parentFile?.let { check(it.mkdirs() || it.isDirectory) { "PRoot directory তৈরি করা যায়নি" } }
+                    out.outputStream().buffered().use { output -> zip.copyTo(output) }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
     }
 
     private fun fetch(url: String, dest: File) {
