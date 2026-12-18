@@ -16,9 +16,10 @@ class RuntimeManager(
         const val PROOT_URL = "https://github.com/termux/proot/releases/download/v5.1.107-64/proot-arm64-static"
         const val ALPINE_VERSION = "3.25.1"
         const val ROOTFS_URL = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-minirootfs-3.25.1-aarch64.tar.gz"
+        // Shared across manager instances to prevent concurrent package/rootfs operations.
+        private val INSTALL_LOCK = Any()
     }
 
-    private val installLock = Any()
     @Volatile private var runtimeReady = false
     @Volatile private var runtimeFailure: String? = null
 
@@ -54,7 +55,7 @@ class RuntimeManager(
      */
     fun ensurePackage(pkg: String) {
         require(pkg.matches(Regex("[A-Za-z0-9+_.-]+"))) { "অবৈধ প্যাকেজ নাম" }
-        synchronized(installLock) {
+        synchronized(INSTALL_LOCK) {
             ensureRuntimeReadyLocked()
             emit("runtime", mapOf("line" to "$pkg ইনস্টল হচ্ছে…"))
             runChecked(listOf("apk", "add", "--no-cache", pkg), "প্যাকেজ ইনস্টল ব্যর্থ")
@@ -63,7 +64,7 @@ class RuntimeManager(
     }
 
     private fun ensureRuntimeReady() {
-        synchronized(installLock) { ensureRuntimeReadyLocked() }
+        synchronized(INSTALL_LOCK) { ensureRuntimeReadyLocked() }
     }
 
     private fun ensureRuntimeReadyLocked() {
